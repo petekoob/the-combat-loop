@@ -1812,6 +1812,10 @@ var GameHud = class {
     this.btnReplayMission1.addEventListener("click", () => this.callbacks.onStartMission1());
     this.btnTitleReplayM1.addEventListener("click", () => this.callbacks.onStartMission1());
     this.btnTitleOpenHangar?.addEventListener("click", () => this.callbacks.onOpenHangar());
+    this.btnTitleContinue?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.callbacks.onContinueSaved();
+    });
     this.dialogueEl.addEventListener("click", () => this.callbacks.onAdvanceDialogue());
     this.btnSkipCutscene.addEventListener("click", (e) => {
       e.stopPropagation();
