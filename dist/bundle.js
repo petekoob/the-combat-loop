@@ -2865,7 +2865,7 @@ function createFoxtrotExhaustAttachment(rearZ) {
   const group = new THREE3.Group();
   group.name = "CustomFoxtrotExhaust";
   group.position.set(0, -0.02, rearZ);
-  const outerGeo = new THREE3.ConeGeometry(0.42, 1.85, 14, 1, true);
+  const outerGeo = new THREE3.ConeGeometry(0.3, 1.85, 14, 1, true);
   outerGeo.rotateX(Math.PI * 0.5);
   outerGeo.translate(0, 0, 0.92);
   const outerMat = new THREE3.MeshBasicMaterial({
@@ -2879,7 +2879,7 @@ function createFoxtrotExhaustAttachment(rearZ) {
   });
   const flameOuter = new THREE3.Mesh(outerGeo, outerMat);
   flameOuter.name = "FlameExhaustOuter";
-  const innerGeo = new THREE3.ConeGeometry(0.22, 1.25, 12, 1, true);
+  const innerGeo = new THREE3.ConeGeometry(0.16, 1.25, 12, 1, true);
   innerGeo.rotateX(Math.PI * 0.5);
   innerGeo.translate(0, 0, 0.62);
   const innerMat = new THREE3.MeshBasicMaterial({
@@ -2893,6 +2893,15 @@ function createFoxtrotExhaustAttachment(rearZ) {
   });
   const flameInner = new THREE3.Mesh(innerGeo, innerMat);
   flameInner.name = "FlameExhaustInner";
+  // Foxtrot 1 has two rear engine pods: one flame on each (the second is a child so it animates with the first)
+  flameOuter.position.set(-0.7, 0.24, 0.23);
+  flameInner.position.set(-0.7, 0.24, 0.23);
+  const flameOuter2 = new THREE3.Mesh(outerGeo, outerMat);
+  flameOuter2.position.set(1.4, 0, 0);
+  flameOuter.add(flameOuter2);
+  const flameInner2 = new THREE3.Mesh(innerGeo, innerMat);
+  flameInner2.position.set(1.4, 0, 0);
+  flameInner.add(flameInner2);
   group.add(flameOuter, flameInner);
   return { group, flameOuter, flameInner };
 }
