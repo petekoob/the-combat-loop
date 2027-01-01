@@ -1,0 +1,4847 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="pillowfort:mobile-ready" content="any">
+  <title>The Combat Loop</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+      "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+    }
+  }
+  </script>
+  <style>
+    @font-face {
+      font-family: 'LilitaOne';
+      src: url('assets/fonts/LilitaOne-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'VarelaRound';
+      src: url('assets/fonts/VarelaRound-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'ChakraPetch';
+      src: url('assets/fonts/ChakraPetch-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'ChakraPetch';
+      src: url('assets/fonts/ChakraPetch-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --ink: #070b16;
+      --cream: #eef4ff;
+      --gold: #f8c924;
+      --orange: #f26c24;
+      --red: #d92638;
+      --blue: #2298f0;
+      --cyan: #46dcff;
+      --magenta: #f058ff;
+      --plate: rgba(8, 13, 28, 0.78);
+      --plate-border: rgba(110, 195, 255, 0.32);
+      --safe-top: max(14px, env(safe-area-inset-top));
+      --safe-right: max(14px, env(safe-area-inset-right));
+      --safe-bottom: max(14px, env(safe-area-inset-bottom));
+      --safe-left: max(14px, env(safe-area-inset-left));
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #03050c;
+      font-family: 'VarelaRound', system-ui, sans-serif;
+      color: var(--cream);
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+    }
+
+    /* Overlay Root */
+    #ui-root {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* ---------------- HUD ---------------- */
+    #hud {
+      position: absolute;
+      inset: 0;
+      display: none;
+      padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    }
+    #hud.visible {
+      display: block;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .hud-panel {
+      background: var(--plate);
+      border: 1.5px solid var(--plate-border);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255,255,255,0.12);
+      border-radius: 14px;
+      padding: 10px 14px;
+      backdrop-filter: blur(8px);
+    }
+
+    .hud-left {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 190px;
+      max-width: 260px;
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .hud-label {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--cream);
+      text-shadow: 0 2px 0 var(--ink);
+    }
+
+    .health-track {
+      width: 100%;
+      height: 16px;
+      background: rgba(12, 10, 24, 0.85);
+      border: 2.5px solid var(--ink);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .health-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #27d68b, #6ef07a);
+      border-radius: 999px;
+      transition: width 0.14s ease-out, background 0.2s ease;
+    }
+    .health-fill.mid {
+      background: linear-gradient(90deg, #f29d24, #f8d424);
+    }
+    .health-fill.low {
+      background: linear-gradient(90deg, #d92638, #f26c24);
+    }
+
+    .lives-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .life-icon {
+      width: 24px;
+      height: 24px;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .life-icon.lost {
+      opacity: 0.24;
+      transform: scale(0.85);
+      filter: grayscale(1);
+    }
+
+    .shield-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(30, 144, 232, 0.28);
+      border: 2px solid var(--cyan);
+      color: #bceeff;
+      text-shadow: 0 1px 2px var(--ink);
+      white-space: nowrap;
+    }
+    .shield-pill.cooldown {
+      opacity: 0.55;
+      border-color: rgba(180, 200, 220, 0.4);
+      color: #cbd5e1;
+    }
+
+    .hud-right {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .counters-panel {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .counter-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .counter-val {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 20px;
+      line-height: 1;
+      text-shadow: 0 2px 0 var(--ink);
+    }
+    .counter-val.cyan { color: var(--cyan); }
+    .counter-val.gold { color: var(--gold); }
+
+    .counter-sub {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: rgba(250, 246, 236, 0.8);
+      display: block;
+      line-height: 1.1;
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: var(--plate);
+      border: 2.5px solid var(--ink);
+      box-shadow: 0 4px 0 var(--ink);
+      color: var(--cream);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .icon-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+
+    /* Bottom-Center Energy Crystal Charge Meter */
+    .charge-dock {
+      position: absolute;
+      left: 50%;
+      bottom: var(--safe-bottom);
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .charge-panel {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--plate);
+      border: 2.5px solid var(--ink);
+      box-shadow: 0 4px 0 var(--ink);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .charge-panel.ready {
+      border-color: var(--magenta);
+      box-shadow: 0 4px 0 var(--ink), 0 0 18px rgba(229, 74, 224, 0.65);
+      animation: chargePulse 1.1s ease-in-out infinite;
+    }
+
+    @keyframes chargePulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    .crystal-slots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .crystal-slot {
+      width: 22px;
+      height: 26px;
+      opacity: 0.28;
+      transform: scale(0.9);
+      transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease;
+    }
+    .crystal-slot.filled {
+      opacity: 1;
+      transform: scale(1.1);
+      filter: drop-shadow(0 0 6px rgba(229, 74, 224, 0.9));
+    }
+
+    .charge-text {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 16px;
+      letter-spacing: 0.03em;
+      color: #f8c6f8;
+      text-shadow: 0 2px 0 var(--ink);
+      white-space: nowrap;
+    }
+    .charge-panel.ready .charge-text {
+      color: #ffffff;
+    }
+
+    /* Banner toast for mid-mission callouts */
+    #mission-toast {
+      position: absolute;
+      top: calc(var(--safe-top) + 74px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: rgba(24, 20, 48, 0.86);
+      border: 2.5px solid var(--gold);
+      box-shadow: 0 4px 0 var(--ink);
+      border-radius: 999px;
+      padding: 6px 18px;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 16px;
+      color: var(--gold);
+      text-shadow: 0 2px 0 var(--ink);
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      white-space: nowrap;
+    }
+    #mission-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Non-blocking notice listing any custom GLB URLs that failed to load */
+    #model-fallback-notice {
+      position: fixed;
+      left: max(14px, env(safe-area-inset-left));
+      bottom: max(14px, env(safe-area-inset-bottom));
+      max-width: min(460px, calc(100vw - 28px));
+      background: rgba(18, 12, 24, 0.92);
+      border: 1.5px solid rgba(242, 108, 36, 0.85);
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.7);
+      border-radius: 12px;
+      padding: 10px 12px;
+      color: #ffeed8;
+      font-size: 12px;
+      line-height: 1.35;
+      z-index: 60;
+      display: none;
+      pointer-events: auto;
+      backdrop-filter: blur(8px);
+    }
+    #model-fallback-notice.visible {
+      display: block;
+    }
+    .model-notice-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .model-notice-title {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      color: #ffb84d;
+      text-transform: uppercase;
+    }
+    .model-notice-close {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      border-radius: 6px;
+      width: 24px;
+      height: 24px;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .model-notice-list {
+      margin: 0;
+      padding-left: 16px;
+      max-height: 130px;
+      overflow-y: auto;
+    }
+    .model-notice-list li {
+      margin: 3px 0;
+      word-break: break-all;
+    }
+    .model-notice-url {
+      color: #7cd8ff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+    }
+
+    /* Screen-Space Reticles */
+    #aim-reticle {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+      margin-top: -22px;
+      pointer-events: none;
+      display: none;
+      will-change: transform;
+    }
+    #lockon-reticle {
+      position: absolute;
+      width: 68px;
+      height: 68px;
+      margin-left: -34px;
+      margin-top: -34px;
+      pointer-events: none;
+      display: none;
+      will-change: transform;
+      filter: drop-shadow(0 0 8px rgba(100, 224, 255, 0.72));
+    }
+    #lockon-reticle svg {
+      display: block;
+      transition: transform 0.16s ease;
+    }
+    #lockon-reticle .bracket-stroke {
+      stroke: #8ceeff;
+      transition: stroke 0.18s ease;
+    }
+    #lockon-reticle .bracket-tag {
+      position: absolute;
+      left: 50%;
+      top: calc(100% + 2px);
+      transform: translateX(-50%);
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      color: #7eeeff;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+      white-space: nowrap;
+      display: none;
+    }
+    #lockon-reticle.charged {
+      filter: drop-shadow(0 0 14px rgba(56, 218, 255, 0.98));
+    }
+    #lockon-reticle.charged svg {
+      animation: bracketPulse 0.85s ease-in-out infinite;
+    }
+    #lockon-reticle.charged .bracket-stroke {
+      stroke: #40e4ff;
+    }
+    #lockon-reticle.charged .bracket-tag {
+      display: block;
+    }
+    @keyframes bracketPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+    }
+
+    /* Off-screen Waypoint Arrow */
+    #offscreen-indicator {
+      position: absolute;
+      width: 38px;
+      height: 38px;
+      margin-left: -19px;
+      margin-top: -19px;
+      display: none;
+      pointer-events: none;
+    }
+
+    /* ---------------- TOUCH CONTROLS ---------------- */
+    #touch-controls {
+      position: absolute;
+      inset: 0;
+      display: none;
+      pointer-events: none;
+    }
+    #touch-controls.active {
+      display: block;
+    }
+
+    #joystick-zone {
+      position: absolute;
+      left: calc(var(--safe-left) + 10px);
+      bottom: calc(var(--safe-bottom) + 14px);
+      width: 126px;
+      height: 126px;
+      border-radius: 50%;
+      background: rgba(24, 22, 48, 0.45);
+      border: 3px solid rgba(250, 246, 236, 0.55);
+      box-shadow: 0 4px 0 rgba(27, 21, 38, 0.7);
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #joystick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 52px;
+      height: 52px;
+      margin-left: -26px;
+      margin-top: -26px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #6ec8ff, #1e90e8);
+      border: 3px solid var(--ink);
+      box-shadow: 0 3px 0 var(--ink);
+      pointer-events: none;
+    }
+
+    .touch-actions {
+      position: absolute;
+      right: calc(var(--safe-right) + 10px);
+      bottom: calc(var(--safe-bottom) + 18px);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .touch-btn {
+      pointer-events: auto;
+      min-width: 66px;
+      min-height: 66px;
+      border-radius: 50%;
+      border: 3px solid var(--ink);
+      box-shadow: 0 4px 0 var(--ink);
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 14px;
+      letter-spacing: 0.03em;
+      color: #ffffff;
+      text-shadow: 0 2px 0 var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .touch-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+    #btn-touch-blast {
+      background: linear-gradient(180deg, #f06ef0, #b822b5);
+      opacity: 0.45;
+    }
+    #btn-touch-blast.ready {
+      opacity: 1;
+      box-shadow: 0 4px 0 var(--ink), 0 0 18px rgba(229, 74, 224, 0.85);
+    }
+    #btn-touch-shield {
+      min-width: 56px;
+      min-height: 56px;
+      font-size: 13px;
+      background: linear-gradient(180deg, #46d8f4, #1e90e8);
+    }
+
+    /* ---------------- SCREENS (TITLE / VICTORY / GAMEOVER) ---------------- */
+    .screen-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      pointer-events: auto;
+    }
+    .screen-overlay.visible {
+      display: flex;
+    }
+
+    #title-screen {
+      justify-content: center;
+      align-items: center;
+      padding: 0;
+      background: #02050a;
+      overflow: hidden;
+    }
+
+    .title-stage {
+      position: relative;
+      width: min(100vw, calc(100dvh * 16 / 9));
+      height: min(100dvh, calc(100vw * 9 / 16));
+      overflow: hidden;
+      background: #02050a;
+      flex-shrink: 0;
+    }
+
+    .title-art-wrap {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .title-art-img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center center;
+    }
+
+    #title-stars-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* Clickable LAUNCH hotspot aligned directly over the painted LAUNCH button on 00_Title_screen.jpg */
+    .launch-btn {
+      position: absolute;
+      left: 41.29%;
+      top: 53.56%;
+      width: 16.69%;
+      height: 7.65%;
+      min-width: 110px;
+      min-height: 44px;
+      transform: translateY(-50%);
+      z-index: 4;
+      pointer-events: auto;
+      font-family: 'ChakraPetch', 'LilitaOne', sans-serif;
+      font-weight: 700;
+      font-size: clamp(12px, 1.3vw, 18px);
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #fff3bf;
+      background: transparent;
+      border: 2px solid rgba(255, 218, 96, 0.35);
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      box-shadow: 0 0 18px rgba(255, 206, 72, 0.25), inset 0 0 12px rgba(255, 218, 102, 0.12);
+      transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+      animation: launchPulse 2.4s ease-in-out infinite;
+    }
+    @keyframes launchPulse {
+      0%, 100% {
+        box-shadow: 0 0 14px rgba(255, 206, 72, 0.22), inset 0 0 10px rgba(255, 218, 102, 0.08);
+        border-color: rgba(255, 218, 96, 0.32);
+      }
+      50% {
+        box-shadow: 0 0 28px rgba(255, 224, 108, 0.65), inset 0 0 16px rgba(255, 224, 108, 0.22);
+        border-color: rgba(255, 232, 138, 0.78);
+      }
+    }
+    .launch-btn:hover:not(:disabled),
+    .launch-btn:focus-visible:not(:disabled) {
+      border-color: #fff0a8;
+      background: rgba(255, 216, 92, 0.14);
+      transform: translateY(-50%) scale(1.03);
+      outline: none;
+      box-shadow:
+        0 0 32px rgba(255, 226, 108, 0.92),
+        0 0 60px rgba(248, 186, 46, 0.45),
+        inset 0 0 20px rgba(255, 232, 130, 0.28);
+    }
+    .launch-btn:active:not(:disabled) {
+      transform: translateY(-50%) scale(0.98);
+    }
+    .launch-btn:disabled {
+      background: rgba(8, 12, 20, 0.82);
+      border-color: rgba(246, 206, 76, 0.6);
+      opacity: 0.92;
+      cursor: wait;
+      animation: none;
+    }
+
+    .title-footer {
+      position: absolute;
+      left: 50%;
+      bottom: 4.5%;
+      transform: translateX(-50%);
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    /* Saved Progress Continue Prompt on Title Screen */
+    #title-continue-wrap {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+      pointer-events: auto;
+    }
+    #title-continue-wrap.visible {
+      display: flex;
+    }
+    .continue-save-btn {
+      pointer-events: auto;
+      font-family: 'ChakraPetch', 'LilitaOne', sans-serif;
+      font-weight: 700;
+      font-size: clamp(13px, 1.5vw, 17px);
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: #e6fbff;
+      background: linear-gradient(180deg, rgba(24, 152, 224, 0.72), rgba(10, 68, 128, 0.88));
+      border: 2px solid var(--cyan);
+      border-radius: 999px;
+      padding: 9px 24px;
+      min-height: 44px;
+      cursor: pointer;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.6), 0 0 18px rgba(70, 220, 255, 0.35);
+      transition: transform 0.14s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+    .continue-save-btn:hover {
+      transform: translateY(-2px) scale(1.03);
+      background: linear-gradient(180deg, rgba(46, 188, 248, 0.88), rgba(16, 98, 168, 0.94));
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.65), 0 0 26px rgba(70, 220, 255, 0.65);
+    }
+
+    /* Post-Mission 1 Title Prompt */
+    #title-post-m1 {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding: 12px 24px;
+      border-radius: 14px;
+      background: rgba(8, 12, 24, 0.88);
+      border: 1.5px solid rgba(246, 206, 76, 0.6);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 0 22px rgba(70, 220, 255, 0.22);
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+    }
+    #title-post-m1.visible {
+      display: flex;
+    }
+    .m2-soon-label {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(16px, 2vw, 22px);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      text-shadow: 0 2px 10px rgba(70, 220, 255, 0.65), 0 2px 0 var(--ink);
+    }
+    .replay-m1-btn {
+      pointer-events: auto;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(14px, 1.6vw, 19px);
+      letter-spacing: 0.08em;
+      color: #fff6d2;
+      background: linear-gradient(180deg, rgba(242, 168, 36, 0.34), rgba(168, 92, 18, 0.56));
+      border: 2px solid #f6ce4c;
+      border-radius: 999px;
+      padding: 9px 24px;
+      min-height: 44px;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+    .replay-m1-btn:hover {
+      transform: translateY(-2px) scale(1.03);
+      background: linear-gradient(180deg, rgba(246, 206, 76, 0.52), rgba(204, 120, 24, 0.72));
+      box-shadow: 0 0 22px rgba(246, 206, 76, 0.65);
+    }
+
+    /* Pepe Elemental Power Selection Overlay */
+    #pepe-element-screen {
+      flex-direction: column;
+      gap: 16px;
+      background: radial-gradient(circle at 50% 40%, rgba(16, 22, 46, 0.86), rgba(5, 8, 18, 0.94));
+      backdrop-filter: blur(8px);
+      z-index: 30;
+    }
+    .pepe-el-header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      max-width: 680px;
+    }
+    .pepe-el-avatar {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 3px solid var(--gold);
+      box-shadow: 0 0 20px rgba(248, 201, 36, 0.45);
+      object-fit: cover;
+      margin-bottom: 8px;
+    }
+    .pepe-el-title {
+      margin: 0;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(26px, 4.4vw, 38px);
+      letter-spacing: 0.04em;
+      color: var(--gold);
+      text-shadow: 0 3px 0 var(--ink);
+    }
+    .pepe-el-sub {
+      margin: 6px 0 0;
+      font-size: 15px;
+      color: #d6e4ff;
+    }
+    .pepe-el-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      width: min(940px, 95vw);
+    }
+    @media (max-width: 780px) {
+      .pepe-el-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        max-height: 62dvh;
+        overflow-y: auto;
+      }
+    }
+    .el-card {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      padding: 16px 14px;
+      border-radius: 18px;
+      background: rgba(12, 16, 34, 0.92);
+      border: 2.5px solid rgba(130, 160, 210, 0.35);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .el-card:hover {
+      transform: translateY(-4px);
+    }
+    .el-card.fire { border-color: rgba(255, 118, 36, 0.65); }
+    .el-card.fire:hover { border-color: #ff8a36; box-shadow: 0 10px 28px rgba(255, 108, 24, 0.42); }
+    .el-card.water { border-color: rgba(72, 224, 255, 0.65); }
+    .el-card.water:hover { border-color: #70f0ff; box-shadow: 0 10px 28px rgba(70, 220, 255, 0.42); }
+    .el-card.air { border-color: rgba(188, 234, 255, 0.65); }
+    .el-card.air:hover { border-color: #e4f8ff; box-shadow: 0 10px 28px rgba(180, 232, 255, 0.45); }
+    .el-card.earth { border-color: rgba(114, 214, 82, 0.65); }
+    .el-card.earth:hover { border-color: #9af072; box-shadow: 0 10px 28px rgba(110, 216, 82, 0.42); }
+    .el-icon {
+      font-size: 36px;
+      line-height: 1;
+    }
+    .el-name {
+      margin: 0;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 22px;
+      letter-spacing: 0.04em;
+    }
+    .el-card.fire .el-name { color: #ff9a42; }
+    .el-card.water .el-name { color: #6ceeff; }
+    .el-card.air .el-name { color: #dff6ff; }
+    .el-card.earth .el-name { color: #90e86e; }
+    .el-desc {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.38;
+      color: #d4def5;
+      flex: 1;
+    }
+    .el-pick-btn {
+      margin-top: 6px;
+      width: 100%;
+      min-height: 44px;
+      border-radius: 999px;
+      border: 2px solid var(--ink);
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 15px;
+      letter-spacing: 0.05em;
+      color: #090d1a;
+      cursor: pointer;
+    }
+    .el-card.fire .el-pick-btn { background: linear-gradient(180deg, #ffb454, #f26818); }
+    .el-card.water .el-pick-btn { background: linear-gradient(180deg, #98f4ff, #28b8e8); }
+    .el-card.air .el-pick-btn { background: linear-gradient(180deg, #e4f8ff, #8cc8e6); }
+    .el-card.earth .el-pick-btn { background: linear-gradient(180deg, #a8f082, #4ea83c); }
+
+    .cta-btn {
+      pointer-events: auto;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 24px;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+      background: linear-gradient(180deg, #ffe055 0%, #f8c924 55%, #f29a24 100%);
+      border: 3.5px solid var(--ink);
+      box-shadow: 0 6px 0 var(--ink), 0 12px 28px rgba(0, 0, 0, 0.45);
+      border-radius: 999px;
+      padding: 14px 40px;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .cta-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 0 var(--ink), 0 14px 32px rgba(248, 201, 36, 0.4);
+    }
+    .cta-btn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 var(--ink);
+    }
+    .cta-btn:disabled {
+      opacity: 0.72;
+      cursor: wait;
+    }
+
+    .mission-badge {
+      display: inline-block;
+      background: rgba(24, 22, 48, 0.82);
+      border: 2.5px solid var(--gold);
+      box-shadow: 0 3px 0 var(--ink);
+      border-radius: 999px;
+      padding: 5px 16px;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 14px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 10px;
+    }
+
+    /* Debrief / End Card */
+    .debrief-card {
+      width: min(460px, 94vw);
+      background: linear-gradient(180deg, rgba(34, 29, 68, 0.94), rgba(20, 22, 48, 0.96));
+      border: 3.5px solid var(--ink);
+      box-shadow: 0 8px 0 var(--ink), 0 18px 40px rgba(0, 0, 0, 0.6);
+      border-radius: 24px;
+      padding: 24px 24px 22px;
+      text-align: center;
+    }
+
+    .debrief-title {
+      margin: 0;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(32px, 6vw, 44px);
+      color: var(--gold);
+      -webkit-text-stroke: 2.5px var(--ink);
+      paint-order: stroke fill;
+      text-shadow: 0 4px 0 var(--ink);
+    }
+    .debrief-title.defeat {
+      color: #ff7b6b;
+    }
+
+    .debrief-sub {
+      margin: 6px 0 18px;
+      font-size: 15px;
+      color: #d8d4ec;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat-box {
+      background: rgba(14, 14, 34, 0.72);
+      border: 2.5px solid var(--ink);
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+
+    .stat-num {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 26px;
+      color: var(--cream);
+      line-height: 1.1;
+      text-shadow: 0 2px 0 var(--ink);
+    }
+    .stat-num.cyan { color: var(--cyan); }
+    .stat-num.gold { color: var(--gold); }
+    .stat-num.magenta { color: #f58df2; }
+
+    .stat-name {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #b7b3d2;
+      margin-top: 3px;
+    }
+
+    /* Mobile / Narrow Viewport Adjustments */
+    @media (max-width: 640px) {
+      .hud-left {
+        min-width: 148px;
+        padding: 8px 10px;
+      }
+      .counters-panel {
+        gap: 10px;
+        padding: 8px 10px;
+      }
+      .counter-val {
+        font-size: 17px;
+      }
+      .charge-dock {
+        bottom: calc(var(--safe-bottom) + 136px);
+      }
+      .shield-pill {
+        display: none;
+      }
+      .char-grid {
+        grid-template-columns: 1fr;
+      }
+      .subtitle-bar {
+        gap: 10px;
+        padding: 8px 12px 10px 10px;
+      }
+      .dialogue-portrait {
+        width: 46px;
+        height: 46px;
+      }
+      .mc-location-badge {
+        font-size: 11px;
+        letter-spacing: 0.08em;
+      }
+    }
+
+    /* ---------------- SECONDARY BUTTON ---------------- */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+    .secondary-btn {
+      pointer-events: auto;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 16px;
+      letter-spacing: 0.04em;
+      color: var(--cream);
+      background: rgba(18, 24, 42, 0.9);
+      border: 2.5px solid rgba(130, 185, 245, 0.45);
+      box-shadow: 0 4px 0 var(--ink);
+      border-radius: 999px;
+      padding: 12px 24px;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+    .secondary-btn:hover {
+      border-color: var(--cyan);
+      transform: translateY(-1px);
+    }
+
+    /* ---------------- BOARDING PARTS CHECKLIST ---------------- */
+    .parts-checklist {
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 156px;
+    }
+    .parts-checklist.visible {
+      display: flex;
+    }
+    .parts-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--gold);
+      text-shadow: 0 2px 0 var(--ink);
+    }
+    .part-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: rgba(226, 236, 250, 0.72);
+    }
+    .part-item.found {
+      color: #6ef0a0;
+      font-weight: 700;
+    }
+    .part-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 2px solid rgba(160, 195, 235, 0.55);
+      background: rgba(8, 12, 22, 0.85);
+      display: inline-grid;
+      place-items: center;
+      font-size: 10px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .part-item.found .part-dot {
+      border-color: #6ef0a0;
+      background: rgba(39, 214, 139, 0.28);
+      color: #6ef0a0;
+    }
+
+    /* ---------------- RADIO COMMS TOAST (TRAINING 2) ---------------- */
+    #radio-toast {
+      position: absolute;
+      left: var(--safe-left);
+      top: calc(var(--safe-top) + 112px);
+      width: min(370px, calc(100vw - 32px));
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      background: rgba(8, 13, 24, 0.9);
+      border: 1.5px solid rgba(70, 220, 255, 0.55);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(120, 220, 255, 0.2);
+      border-radius: 14px;
+      backdrop-filter: blur(8px);
+      opacity: 0;
+      transform: translateX(-16px);
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    #radio-toast.show {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .radio-portrait {
+      width: 58px;
+      height: 58px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 2px solid var(--cyan);
+      box-shadow: 0 0 12px rgba(70, 220, 255, 0.35);
+      flex-shrink: 0;
+    }
+    .radio-body {
+      min-width: 0;
+      flex: 1;
+    }
+    .radio-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+    .radio-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #46ff9c;
+      box-shadow: 0 0 8px #46ff9c;
+    }
+    .radio-speaker {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 13px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--cyan);
+    }
+    .radio-text {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.35;
+      color: #e6eefc;
+    }
+
+    /* ---------------- ILLUSTRATED CUTSCENE OVERLAY ---------------- */
+    #dialogue-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      pointer-events: auto;
+      cursor: pointer;
+      background: #000000;
+    }
+    #dialogue-overlay.visible {
+      display: block;
+    }
+
+    .cutscene-skip-btn {
+      position: absolute;
+      top: max(14px, var(--safe-top));
+      right: max(16px, var(--safe-right));
+      z-index: 6;
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 36px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(8, 12, 22, 0.78);
+      border: 1.5px solid rgba(246, 206, 76, 0.42);
+      color: #edf4ff;
+      font-family: 'VarelaRound', system-ui, sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .cutscene-skip-btn:hover {
+      background: rgba(24, 32, 52, 0.94);
+      border-color: var(--gold);
+      color: #ffffff;
+    }
+    .cutscene-esc-chip {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+    }
+
+    .subtitle-stage {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .subtitle-bar {
+      position: relative;
+      width: 100%;
+      padding: 12px max(24px, var(--safe-right)) max(14px, env(safe-area-inset-bottom)) max(24px, var(--safe-left));
+      background: linear-gradient(180deg, rgba(4, 7, 14, 0.74) 0%, rgba(2, 4, 10, 0.92) 100%);
+      border-top: 1px solid rgba(246, 206, 76, 0.26);
+      backdrop-filter: blur(6px);
+    }
+
+    .subtitle-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .subtitle-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .dialogue-speaker {
+      display: block;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 15px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--gold);
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95);
+      margin-bottom: 3px;
+    }
+
+    .dialogue-text {
+      margin: 0;
+      font-size: clamp(15px, 1.9vw, 18.5px);
+      line-height: 1.38;
+      color: #f6f8ff;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+    }
+    .dialogue-text.line-appear {
+      animation: lineFadeIn 0.24s ease-out forwards;
+    }
+    @keyframes lineFadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .cutscene-hint {
+      flex-shrink: 0;
+      align-self: flex-end;
+      font-family: 'VarelaRound', system-ui, sans-serif;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: #f6ce4c;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+      white-space: nowrap;
+      opacity: 0;
+    }
+    .cutscene-hint.prompt-ready {
+      animation: promptBlink 1.15s ease-in-out 0.24s infinite;
+    }
+    @keyframes promptBlink {
+      0%, 100% { opacity: 0.95; }
+      50% { opacity: 0.25; }
+    }
+
+    /* ---------------- CHARACTER SELECT OVERLAY ---------------- */
+    #charselect-screen {
+      background: radial-gradient(circle at 50% 40%, rgba(10, 18, 34, 0.62), rgba(4, 6, 12, 0.88));
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+    .charselect-header {
+      text-align: center;
+    }
+    .charselect-title {
+      margin: 4px 0 4px;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(28px, 5vw, 42px);
+      color: var(--gold);
+      -webkit-text-stroke: 2px var(--ink);
+      paint-order: stroke fill;
+      text-shadow: 0 4px 0 var(--ink);
+    }
+    .charselect-sub {
+      margin: 0 auto;
+      max-width: 560px;
+      font-size: 14.5px;
+      color: #cdd8ec;
+    }
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 320px));
+      gap: 18px;
+      width: min(680px, 95vw);
+    }
+    .char-card {
+      pointer-events: auto;
+      background: linear-gradient(180deg, rgba(16, 22, 36, 0.94), rgba(9, 12, 22, 0.97));
+      border: 2px solid rgba(120, 195, 255, 0.36);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .char-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--gold);
+      box-shadow: 0 12px 32px rgba(248, 201, 36, 0.25);
+    }
+    .char-portrait {
+      width: 156px;
+      height: 156px;
+      border-radius: 14px;
+      object-fit: cover;
+      border: 2.5px solid rgba(248, 201, 36, 0.65);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+    }
+    .char-name {
+      margin: 0;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 24px;
+      color: var(--cream);
+      text-shadow: 0 2px 0 var(--ink);
+    }
+    .char-meta {
+      font-size: 13px;
+      color: var(--cyan);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .char-desc {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.4;
+      color: #c6d2e6;
+    }
+    .char-pick-btn {
+      margin-top: 4px;
+      width: 100%;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 16px;
+      color: var(--ink);
+      background: linear-gradient(180deg, #ffe055 0%, #f8c924 100%);
+      border: 2.5px solid var(--ink);
+      box-shadow: 0 4px 0 var(--ink);
+      border-radius: 999px;
+      padding: 10px 18px;
+      cursor: pointer;
+    }
+    .pepe-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(12, 18, 30, 0.88);
+      border: 1.5px solid rgba(248, 201, 36, 0.4);
+      border-radius: 999px;
+      padding: 6px 16px 6px 8px;
+      font-size: 13.5px;
+      color: #f6dca0;
+    }
+    .pepe-note img {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1.5px solid var(--gold);
+    }
+
+    /* ---------------- MISSION 1 HUD OVERLAYS ---------------- */
+    #turret-markers-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .turret-marker {
+      position: absolute;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transform: translate(-50%, -50%);
+      will-change: transform;
+    }
+    .turret-diamond {
+      width: 24px;
+      height: 24px;
+      border: 2.5px solid #ff3636;
+      box-shadow: 0 0 10px rgba(255, 54, 54, 0.85);
+      transform: rotate(45deg);
+    }
+    .turret-marker.locked .turret-diamond {
+      border-color: var(--magenta);
+      box-shadow: 0 0 14px rgba(240, 88, 255, 0.95);
+    }
+    .turret-hp-track {
+      width: 54px;
+      height: 7px;
+      background: rgba(8, 10, 18, 0.88);
+      border: 1.5px solid #ff4a4a;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .turret-hp-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #ff3232, #ff9a2e);
+    }
+
+    #docking-bay-marker {
+      position: absolute;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      will-change: transform;
+    }
+    .docking-pill {
+      background: rgba(8, 16, 30, 0.9);
+      border: 2px solid var(--cyan);
+      box-shadow: 0 0 14px rgba(70, 220, 255, 0.75);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 13px;
+      letter-spacing: 0.05em;
+      color: var(--cyan);
+      white-space: nowrap;
+    }
+
+    #power-core-hud {
+      position: absolute;
+      top: calc(var(--safe-top) + 46px);
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      min-width: 240px;
+      padding: 8px 16px;
+      border-radius: 14px;
+      background: rgba(16, 12, 6, 0.86);
+      border: 2px solid var(--gold);
+      box-shadow: 0 0 18px rgba(248, 201, 36, 0.35);
+    }
+    #power-core-hud.visible {
+      display: flex;
+    }
+    #power-core-label {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 14px;
+      color: var(--gold);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .core-hp-track {
+      width: 210px;
+      height: 12px;
+      background: rgba(10, 10, 18, 0.9);
+      border: 2px solid #1b1526;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    #power-core-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #f29d24, #ffe052);
+      transition: width 0.12s ease-out;
+    }
+
+    #escape-timer-banner {
+      position: absolute;
+      top: calc(var(--safe-top) + 46px);
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 8px 22px;
+      border-radius: 14px;
+      background: rgba(48, 8, 10, 0.9);
+      border: 2.5px solid #ff3a3a;
+      box-shadow: 0 0 24px rgba(255, 42, 42, 0.65);
+    }
+    #escape-timer-banner.visible {
+      display: flex;
+    }
+    .escape-title {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      color: #ff9c9c;
+      text-transform: uppercase;
+    }
+    #escape-timer-val {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 32px;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow: 0 0 12px rgba(255, 64, 64, 0.9);
+    }
+
+    #escape-red-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      box-shadow: inset 0 0 110px rgba(255, 24, 24, 0.62);
+      animation: alarmPulse 0.7s ease-in-out infinite alternate;
+    }
+    #escape-red-vignette.visible {
+      display: block;
+    }
+    @keyframes alarmPulse {
+      from { opacity: 0.3; }
+      to { opacity: 0.95; }
+    }
+
+    #outro-letterbox {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      z-index: 15;
+    }
+    #outro-letterbox.visible {
+      display: block;
+    }
+    .outro-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 11vh;
+      background: #030408;
+    }
+    .outro-bar.top { top: 0; }
+    .outro-bar.bottom { bottom: 0; }
+
+    /* ---------------- MOTION COMIC CUTSCENE ---------------- */
+    #motion-comic-stage {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      background: #000000;
+      overflow: hidden;
+      display: none;
+      pointer-events: none;
+    }
+    #dialogue-overlay.motion-comic #motion-comic-stage,
+    #dialogue-overlay.opening-narration #motion-comic-stage {
+      display: block;
+    }
+
+    .comic-slide {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center center;
+      opacity: 0;
+      transition: opacity 0.3s ease-in-out;
+      will-change: transform, opacity;
+    }
+    .comic-slide.narration-fade {
+      transition: opacity 1.1s ease-in-out;
+    }
+    .comic-slide.flash-in {
+      transition: opacity 0.08s ease-out;
+    }
+    .comic-slide.active {
+      opacity: 1;
+    }
+
+    .comic-slide.move-push-in,
+    .comic-slide.move-pan-lr {
+      transform-origin: 50% 50%;
+      animation: comicSubtlePushIn 16s ease-out forwards;
+    }
+    .comic-slide.move-push-in-face {
+      transform-origin: 50% 42%;
+      animation: comicCloseupPushIn 14s ease-out forwards;
+    }
+    .comic-slide.move-zoom-out {
+      transform-origin: 50% 50%;
+      animation: comicHoloPushIn 14s ease-out forwards;
+    }
+
+    @keyframes comicSubtlePushIn {
+      from { transform: scale(1.0); }
+      to { transform: scale(1.045); }
+    }
+    @keyframes comicCloseupPushIn {
+      from { transform: scale(1.0); }
+      to { transform: scale(1.065); }
+    }
+    @keyframes comicHoloPushIn {
+      from { transform: scale(1.0); }
+      to { transform: scale(1.03); }
+    }
+
+    #comic-gold-pulse {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 206, 72, 0.24) 0%, rgba(242, 162, 36, 0.08) 42%, transparent 72%);
+      transition: opacity 0.3s ease;
+    }
+    #comic-gold-pulse.active {
+      opacity: 1;
+      animation: holoGoldPulse 2.8s ease-in-out infinite;
+    }
+    @keyframes holoGoldPulse {
+      0%, 100% { opacity: 0.35; transform: scale(0.98); }
+      50% { opacity: 0.85; transform: scale(1.04); }
+    }
+
+    #cutscene-flash {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      background: #ffffff;
+      opacity: 0;
+      pointer-events: none;
+    }
+    #cutscene-flash.flash-burst {
+      animation: titleFlashHit 0.72s ease-out forwards;
+    }
+    @keyframes titleFlashHit {
+      0% { opacity: 0.96; }
+      22% { opacity: 0.75; }
+      100% { opacity: 0; }
+    }
+
+    /* Opening Narration Cinematic Mode */
+    #dialogue-overlay.opening-narration .subtitle-bar {
+      background: linear-gradient(180deg, rgba(2, 4, 10, 0) 0%, rgba(2, 4, 10, 0.72) 28%, rgba(2, 4, 10, 0.94) 100%);
+      border-top: none;
+      backdrop-filter: none;
+      padding: 36px max(28px, var(--safe-right)) max(26px, env(safe-area-inset-bottom)) max(28px, var(--safe-left));
+    }
+    #dialogue-overlay.opening-narration .subtitle-inner {
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 10px;
+      max-width: 920px;
+    }
+    #dialogue-overlay.opening-narration .dialogue-portrait,
+    #dialogue-overlay.opening-narration .dialogue-speaker {
+      display: none !important;
+    }
+    #dialogue-overlay.opening-narration .dialogue-text {
+      font-family: 'ChakraPetch', 'VarelaRound', sans-serif;
+      font-weight: 700;
+      font-size: clamp(20px, 2.8vw, 31px);
+      line-height: 1.32;
+      letter-spacing: 0.02em;
+      color: #ffffff;
+      text-shadow: 0 3px 14px rgba(0, 0, 0, 0.98), 0 1px 4px rgba(0, 0, 0, 0.95);
+    }
+    #dialogue-overlay.opening-narration.narration-title-hit .subtitle-bar {
+      background: transparent;
+      padding-top: 0;
+    }
+    #dialogue-overlay.opening-narration.narration-title-hit .dialogue-text {
+      display: none;
+    }
+    #dialogue-overlay.opening-narration .cutscene-hint {
+      align-self: center;
+      font-size: 12px;
+      opacity: 0.75;
+    }
+
+    /* Speaker name accent colors */
+    .dialogue-speaker.speaker-commander { color: #f8c924; }
+    .dialogue-speaker.speaker-asher { color: #46dcff; }
+    .dialogue-speaker.speaker-ashlyn { color: #ff8ed4; }
+    .dialogue-speaker.speaker-pepe { color: #ff9d3b; }
+
+    #cutscene-fade {
+      position: fixed;
+      inset: 0;
+      background: #000000;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 25;
+      transition: opacity 0.45s ease-in-out;
+    }
+    #cutscene-fade.active {
+      opacity: 1;
+    }
+
+    /* ---------------- IN-LEVEL OBJECTIVE TRACKER & BANNER ---------------- */
+    #objective-tracker {
+      position: absolute;
+      top: var(--safe-top);
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: min(440px, calc(100vw - 440px));
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(8, 13, 28, 0.78);
+      border: 1.5px solid rgba(248, 201, 36, 0.45);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+      z-index: 4;
+    }
+    #objective-tracker.visible {
+      display: inline-flex;
+    }
+    .obj-tracker-tag {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold);
+      flex-shrink: 0;
+    }
+    #objective-tracker-text {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--cream);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #objective-banner {
+      position: absolute;
+      left: 50%;
+      top: 42%;
+      transform: translate(-50%, -50%) scale(0.92);
+      width: min(760px, 92vw);
+      padding: 16px 28px;
+      border-radius: 16px;
+      background: linear-gradient(90deg, rgba(6, 11, 24, 0.15) 0%, rgba(10, 16, 34, 0.92) 18%, rgba(10, 16, 34, 0.92) 82%, rgba(6, 11, 24, 0.15) 100%);
+      border-top: 2px solid var(--gold);
+      border-bottom: 2px solid var(--gold);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.72), 0 0 28px rgba(248, 201, 36, 0.32);
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 12;
+      transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #objective-banner.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+    .objective-banner-kicker {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 13px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+      margin-bottom: 4px;
+    }
+    #objective-banner-text {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(22px, 3.6vw, 38px);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--gold);
+      -webkit-text-stroke: 1.5px var(--ink);
+      paint-order: stroke fill;
+      text-shadow: 0 4px 0 var(--ink), 0 0 22px rgba(248, 201, 36, 0.55);
+      line-height: 1.1;
+    }
+
+    /* ---------------- MISSION BRIEFING & PAUSE OVERLAY ---------------- */
+    #briefing-screen {
+      background: rgba(4, 8, 18, 0.56);
+      backdrop-filter: blur(11px);
+      -webkit-backdrop-filter: blur(11px);
+      z-index: 18;
+      overflow-y: auto;
+    }
+    .briefing-card {
+      width: min(700px, 94vw);
+      background: linear-gradient(180deg, rgba(10, 16, 34, 0.90), rgba(6, 10, 22, 0.94));
+      border: 2px solid rgba(110, 195, 255, 0.42);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.78), 0 0 28px rgba(70, 220, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      border-radius: 22px;
+      padding: 18px 24px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .briefing-header {
+      text-align: center;
+      border-bottom: 1px solid rgba(110, 195, 255, 0.22);
+      padding-bottom: 10px;
+    }
+    .briefing-kicker {
+      display: inline-block;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      background: rgba(70, 220, 255, 0.12);
+      border: 1.5px solid rgba(70, 220, 255, 0.42);
+      border-radius: 999px;
+      padding: 3px 14px;
+      margin-bottom: 6px;
+    }
+    .briefing-title {
+      margin: 0;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(24px, 3.8vw, 36px);
+      letter-spacing: 0.04em;
+      color: var(--gold);
+      -webkit-text-stroke: 2px var(--ink);
+      paint-order: stroke fill;
+      text-shadow: 0 4px 0 var(--ink), 0 0 18px rgba(248, 201, 36, 0.35);
+    }
+    .briefing-sub {
+      margin: 4px 0 0;
+      font-size: 13.5px;
+      color: rgba(214, 228, 248, 0.85);
+    }
+    .briefing-section {
+      background: rgba(5, 9, 20, 0.62);
+      border: 1.5px solid rgba(110, 195, 255, 0.22);
+      border-radius: 14px;
+      padding: 11px 15px;
+    }
+    .briefing-section-title {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 13.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin: 0 0 7px;
+    }
+    .briefing-objectives {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .briefing-objectives li {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 14px;
+      line-height: 1.35;
+      color: #edf3ff;
+    }
+    .obj-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(248, 201, 36, 0.18);
+      border: 1.5px solid var(--gold);
+      color: var(--gold);
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 12.5px;
+      display: inline-grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .briefing-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .control-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      line-height: 1.35;
+      color: #dce8fc;
+    }
+    .control-keys {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+      min-width: 118px;
+    }
+    .kbd-key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 26px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #223052, #121a30);
+      border: 1.5px solid rgba(140, 205, 255, 0.55);
+      box-shadow: 0 2px 0 #050812, inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 12.5px;
+      color: #ffffff;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .briefing-footer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding-top: 2px;
+    }
+    .briefing-start-btn {
+      pointer-events: auto;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 22px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #160d02;
+      background: linear-gradient(180deg, #fff199 0%, #f8c924 52%, #e68c14 100%);
+      border: 3px solid #fff3b8;
+      box-shadow: 0 5px 0 #1a0f04, 0 0 24px rgba(248, 201, 36, 0.72);
+      border-radius: 999px;
+      padding: 12px 48px;
+      min-width: 196px;
+      min-height: 50px;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.15s ease;
+    }
+    .briefing-start-btn:hover {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 7px 0 #1a0f04, 0 0 32px rgba(255, 224, 96, 0.9);
+    }
+    .briefing-start-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 3px 0 #1a0f04;
+    }
+    .briefing-hint {
+      font-size: 12px;
+      color: rgba(186, 210, 240, 0.76);
+      letter-spacing: 0.03em;
+    }
+
+    .briefing-controls-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    .briefing-controls-grid.dual {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #onfoot-controls-toast {
+      position: absolute;
+      left: var(--safe-left);
+      bottom: var(--safe-bottom);
+      background: rgba(8, 13, 28, 0.88);
+      border: 1.5px solid rgba(70, 220, 255, 0.55);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 16px rgba(70, 220, 255, 0.18);
+      border-radius: 14px;
+      padding: 10px 14px;
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      z-index: 8;
+    }
+    #onfoot-controls-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .onfoot-toast-title {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 12px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--cyan);
+    }
+    .onfoot-toast-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      color: var(--cream);
+    }
+
+    @media (max-width: 960px), (max-height: 480px) {
+      #objective-tracker {
+        top: calc(var(--safe-top) + 78px);
+        max-width: calc(100vw - 32px);
+      }
+      #power-core-hud,
+      #escape-timer-banner {
+        top: calc(var(--safe-top) + 114px);
+      }
+      .briefing-card {
+        padding: 14px 16px 14px;
+        gap: 10px;
+      }
+      .briefing-controls-grid.dual {
+        grid-template-columns: 1fr;
+      }
+      .control-keys {
+        min-width: 88px;
+      }
+      #onfoot-controls-toast {
+        bottom: calc(var(--safe-bottom) + 152px);
+      }
+    }
+
+    /* ---------------- SCI-FI ON-FOOT BOARDING HUD (REF 16) ---------------- */
+    #boarding-hud {
+      position: absolute;
+      inset: 0;
+      display: none;
+      pointer-events: none;
+      font-family: 'ChakraPetch', system-ui, sans-serif;
+    }
+
+    #hud.boarding-mode #boarding-hud {
+      display: block;
+    }
+
+    /* Keep non-boarding clutter off screen during on-foot boarding */
+    #hud.boarding-mode .hud-top,
+    #hud.boarding-mode #objective-tracker,
+    #hud.boarding-mode #objective-banner,
+    #hud.boarding-mode #mission-toast,
+    #hud.boarding-mode #radio-toast,
+    #hud.boarding-mode #onfoot-controls-toast,
+    #hud.boarding-mode #charge-dock,
+    #hud.boarding-mode #aim-reticle,
+    #hud.boarding-mode #lockon-reticle,
+    #hud.boarding-mode #offscreen-indicator {
+      display: none !important;
+    }
+
+    /* Top-left: Health bar + Crystal charge + Kodaks */
+    .bhud-top-left {
+      position: absolute;
+      top: calc(var(--safe-top) + 4px);
+      left: calc(var(--safe-left) + 4px);
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 8px 16px 9px 10px;
+      background: linear-gradient(135deg, rgba(12, 24, 34, 0.72), rgba(8, 16, 24, 0.52));
+      border: 1.5px solid rgba(132, 224, 245, 0.62);
+      clip-path: polygon(12px 0, 100% 0, calc(100% - 16px) 100%, 0 100%, 0 12px);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45), inset 0 0 14px rgba(100, 215, 245, 0.14);
+      backdrop-filter: blur(4px);
+      pointer-events: none;
+    }
+
+    .bhud-crystal-emblem {
+      width: 40px;
+      height: 44px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(14, 32, 46, 0.75);
+      border: 1.5px solid rgba(140, 230, 248, 0.65);
+      clip-path: polygon(50% 0, 100% 24%, 100% 76%, 50% 100%, 0 76%, 0 24%);
+      filter: drop-shadow(0 0 8px rgba(110, 225, 250, 0.4));
+    }
+
+    .bhud-bars-col {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: clamp(168px, 19vw, 236px);
+    }
+
+    .bhud-health-track {
+      width: 100%;
+      height: 12px;
+      background: rgba(8, 14, 20, 0.72);
+      border: 1px solid rgba(145, 232, 248, 0.62);
+      clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+      overflow: hidden;
+    }
+
+    .bhud-health-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #6ad8ec, #b4f5ff);
+      box-shadow: 0 0 10px rgba(120, 232, 250, 0.65);
+      transition: width 0.14s ease-out, background 0.2s ease;
+    }
+    .bhud-health-fill.mid {
+      background: linear-gradient(90deg, #e8a440, #f8d26a);
+      box-shadow: 0 0 10px rgba(248, 200, 80, 0.5);
+    }
+    .bhud-health-fill.low {
+      background: linear-gradient(90deg, #c94642, #ee7266);
+      box-shadow: 0 0 10px rgba(235, 92, 82, 0.55);
+    }
+
+    .bhud-charge-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .bhud-charge-track {
+      flex: 1;
+      height: 7px;
+      background: rgba(8, 14, 20, 0.7);
+      border: 1px solid rgba(145, 232, 248, 0.45);
+      clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+      overflow: hidden;
+    }
+
+    .bhud-charge-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #c8eef6, #ffffff);
+      box-shadow: 0 0 8px rgba(180, 245, 255, 0.65);
+      transition: width 0.18s ease-out;
+    }
+
+    .bhud-charge-val {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: #bceeff;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+      min-width: 24px;
+    }
+
+    .bhud-kodaks-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #e6f6fa;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+      line-height: 1;
+    }
+
+    /* Bottom-left: Pepe Elemental Power Wheel */
+    .bhud-bottom-left {
+      position: absolute;
+      left: calc(var(--safe-left) + 8px);
+      bottom: calc(var(--safe-bottom) + 8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      pointer-events: auto;
+    }
+
+    .bhud-pepe-label {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #ff9c54;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+    }
+
+    .bhud-pepe-wheel {
+      position: relative;
+      width: 116px;
+      height: 116px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 50%, rgba(12, 22, 34, 0.72), rgba(8, 14, 22, 0.42));
+      border: 1.5px solid rgba(132, 220, 245, 0.45);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(3px);
+    }
+
+    .bhud-el-btn {
+      position: absolute;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(160, 210, 230, 0.45);
+      background: rgba(12, 20, 30, 0.78);
+      display: grid;
+      place-items: center;
+      padding: 0;
+      cursor: pointer;
+      opacity: 0.58;
+      transition: transform 0.15s ease, opacity 0.15s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .bhud-el-btn:hover {
+      opacity: 0.92;
+      transform: scale(1.08);
+    }
+    .bhud-el-btn.active {
+      opacity: 1;
+      transform: scale(1.14);
+      z-index: 2;
+    }
+
+    .bhud-el-btn[data-el="fire"] {
+      top: 4px;
+      left: 50%;
+      margin-left: -18px;
+      border-color: rgba(255, 130, 56, 0.7);
+    }
+    .bhud-el-btn[data-el="fire"].active {
+      background: radial-gradient(circle, rgba(255, 128, 36, 0.92), rgba(185, 52, 16, 0.9));
+      border-color: #ffd894;
+      box-shadow: 0 0 16px rgba(255, 118, 32, 0.95);
+    }
+
+    .bhud-el-btn[data-el="water"] {
+      left: 4px;
+      top: 50%;
+      margin-top: -18px;
+      border-color: rgba(74, 212, 255, 0.7);
+    }
+    .bhud-el-btn[data-el="water"].active {
+      background: radial-gradient(circle, rgba(56, 198, 255, 0.92), rgba(18, 96, 165, 0.9));
+      border-color: #c2f4ff;
+      box-shadow: 0 0 16px rgba(64, 210, 255, 0.95);
+    }
+
+    .bhud-el-btn[data-el="air"] {
+      right: 4px;
+      top: 50%;
+      margin-top: -18px;
+      border-color: rgba(190, 238, 255, 0.7);
+    }
+    .bhud-el-btn[data-el="air"].active {
+      background: radial-gradient(circle, rgba(196, 240, 255, 0.9), rgba(76, 140, 175, 0.9));
+      border-color: #ffffff;
+      box-shadow: 0 0 16px rgba(195, 240, 255, 0.92);
+    }
+
+    .bhud-el-btn[data-el="earth"] {
+      bottom: 4px;
+      left: 50%;
+      margin-left: -18px;
+      border-color: rgba(128, 216, 92, 0.7);
+    }
+    .bhud-el-btn[data-el="earth"].active {
+      background: radial-gradient(circle, rgba(114, 210, 82, 0.9), rgba(74, 108, 42, 0.9));
+      border-color: #d6ffae;
+      box-shadow: 0 0 16px rgba(114, 224, 82, 0.9);
+    }
+
+    .bhud-pepe-center {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 24px;
+      height: 24px;
+      margin-left: -12px;
+      margin-top: -12px;
+      border-radius: 50%;
+      border: 1px solid rgba(155, 218, 236, 0.45);
+      background: rgba(10, 18, 28, 0.8);
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+    }
+
+    /* Bottom-right: Parts 1/3 */
+    .bhud-bottom-right {
+      position: absolute;
+      right: calc(var(--safe-right) + 8px);
+      bottom: calc(var(--safe-bottom) + 10px);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px 8px 18px;
+      background: linear-gradient(135deg, rgba(12, 24, 34, 0.72), rgba(8, 16, 24, 0.56));
+      border: 1.5px solid rgba(132, 224, 245, 0.62);
+      clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.48), inset 0 0 14px rgba(100, 215, 245, 0.14);
+      backdrop-filter: blur(4px);
+      pointer-events: none;
+    }
+
+    .bhud-parts-text {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 1px;
+    }
+
+    .bhud-parts-head {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(196, 236, 246, 0.9);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+      line-height: 1;
+    }
+
+    .bhud-parts-val {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: #f4fcff;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
+      line-height: 1.05;
+    }
+
+    .bhud-parts-icon {
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      filter: drop-shadow(0 0 6px rgba(140, 230, 248, 0.45));
+    }
+
+    /* Lift bottom-left Pepe wheel & bottom-right Parts counter above touch controls on touchscreens */
+    #hud.boarding-mode.has-touch .bhud-bottom-left {
+      bottom: calc(var(--safe-bottom) + 150px);
+    }
+    #hud.boarding-mode.has-touch .bhud-bottom-right {
+      bottom: calc(var(--safe-bottom) + 178px);
+    }
+
+    /* ---------------- SCI-FI SPACE BATTLE HUD (REF 17) ---------------- */
+    #space-hud {
+      position: absolute;
+      inset: 0;
+      display: none;
+      pointer-events: none;
+      font-family: 'ChakraPetch', system-ui, sans-serif;
+    }
+    #hud.space-mode #space-hud {
+      display: block;
+    }
+    /* Hide old cluttered space HUD panels during space-mode, keeping Pause & Mute buttons top-right */
+    #hud.space-mode .hud-left,
+    #hud.space-mode .counters-panel,
+    #hud.space-mode #charge-dock {
+      display: none !important;
+    }
+    #hud.space-mode .hud-top {
+      justify-content: flex-end;
+    }
+
+    .shud-charge-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #28a8ff, #6ce8ff);
+      box-shadow: 0 0 10px rgba(64, 214, 255, 0.85);
+      transition: width 0.18s ease-out;
+    }
+    .shud-charge-row.ready .shud-charge-fill {
+      background: linear-gradient(90deg, #56d8ff, #ffffff);
+      box-shadow: 0 0 14px rgba(86, 224, 255, 1);
+    }
+    .shud-charge-row.ready .bhud-charge-val {
+      color: #ffffff;
+      text-shadow: 0 0 8px rgba(86, 224, 255, 0.95);
+    }
+
+    .shud-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .shud-shield-tag {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #8eeeff;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(110, 224, 250, 0.55);
+      background: rgba(16, 48, 66, 0.55);
+    }
+    .shud-shield-tag.cooldown {
+      opacity: 0.52;
+      border-color: rgba(160, 195, 210, 0.35);
+      color: #b4cad4;
+    }
+
+    .shud-bottom-right {
+      position: absolute;
+      right: calc(var(--safe-right) + 8px);
+      bottom: calc(var(--safe-bottom) + 10px);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px 8px 18px;
+      background: linear-gradient(135deg, rgba(10, 26, 36, 0.78), rgba(6, 16, 24, 0.62));
+      border: 1.5px solid rgba(120, 222, 245, 0.64);
+      clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5), inset 0 0 14px rgba(80, 210, 245, 0.14);
+      backdrop-filter: blur(4px);
+      pointer-events: none;
+    }
+    #hud.space-mode.has-touch .shud-bottom-right {
+      bottom: calc(var(--safe-bottom) + 178px);
+    }
+
+    /* ---------------- DAMAGE FLASH, DANGER WARNING & PEPE POWER HUD ---------------- */
+    #damage-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 45;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 36, 36, 0.16), rgba(220, 18, 28, 0.62));
+      opacity: 0;
+      transition: opacity 0.28s ease-out;
+    }
+    #damage-flash.active {
+      opacity: 1;
+      transition: opacity 0.04s ease-in;
+    }
+
+    #danger-warning {
+      position: absolute;
+      top: calc(var(--safe-top) + 64px);
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 18px;
+      border-radius: 6px;
+      background: rgba(120, 10, 18, 0.82);
+      border: 2px solid #ff3838;
+      box-shadow: 0 0 22px rgba(255, 42, 42, 0.85), inset 0 0 10px rgba(255, 80, 80, 0.45);
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: 0.22em;
+      color: #ffdede;
+      text-shadow: 0 0 10px rgba(255, 50, 50, 0.95);
+      pointer-events: none;
+      z-index: 25;
+      animation: dangerPulse 0.72s ease-in-out infinite;
+    }
+    #danger-warning.visible {
+      display: flex;
+    }
+    @keyframes dangerPulse {
+      0%, 100% { opacity: 0.55; transform: translateX(-50%) scale(0.97); }
+      50% { opacity: 1; transform: translateX(-50%) scale(1.04); }
+    }
+
+    /* Bottom-Left Pepe Elemental Power & Cooldown Ring (Space & Boarding) */
+    #pepe-power-hud {
+      position: absolute;
+      left: calc(var(--safe-left) + 8px);
+      bottom: calc(var(--safe-bottom) + 10px);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px 8px 10px;
+      background: linear-gradient(135deg, rgba(10, 24, 34, 0.82), rgba(6, 14, 22, 0.66));
+      border: 1.5px solid rgba(120, 222, 245, 0.58);
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.52), inset 0 0 14px rgba(80, 210, 245, 0.12);
+      backdrop-filter: blur(4px);
+      pointer-events: auto;
+      font-family: 'ChakraPetch', system-ui, sans-serif;
+      z-index: 16;
+    }
+    #hud.boarding-mode #pepe-power-hud {
+      left: calc(var(--safe-left) + 134px);
+    }
+    #hud.has-touch #pepe-power-hud {
+      bottom: calc(var(--safe-bottom) + 150px);
+    }
+    .pepe-ring-btn {
+      position: relative;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(8, 16, 26, 0.85);
+      padding: 0;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .pepe-ring-svg {
+      position: absolute;
+      inset: 0;
+      width: 58px;
+      height: 58px;
+      transform: rotate(-90deg);
+    }
+    .pepe-ring-bg {
+      fill: none;
+      stroke: rgba(150, 200, 220, 0.22);
+      stroke-width: 4;
+    }
+    .pepe-ring-fill {
+      fill: none;
+      stroke: #ff7a18;
+      stroke-width: 4.2;
+      stroke-linecap: round;
+      stroke-dasharray: 163.36;
+      stroke-dashoffset: 0;
+      transition: stroke-dashoffset 0.1s linear, stroke 0.2s ease;
+    }
+    .pepe-ring-core {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 19px;
+      line-height: 1;
+      background: radial-gradient(circle, rgba(255, 130, 36, 0.35), rgba(10, 18, 28, 0.9));
+      transition: box-shadow 0.2s ease, background 0.2s ease;
+    }
+    #pepe-power-hud.active .pepe-ring-core {
+      box-shadow: 0 0 18px currentColor;
+    }
+    .pepe-hud-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 96px;
+    }
+    .pepe-hud-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .pepe-hud-name {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #ff9c54;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    }
+    .pepe-mode-btn {
+      font-family: 'ChakraPetch', sans-serif;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid rgba(130, 224, 245, 0.5);
+      background: rgba(18, 44, 60, 0.72);
+      color: #b4f2ff;
+      cursor: pointer;
+    }
+    .pepe-mode-btn:hover {
+      background: rgba(34, 78, 104, 0.9);
+    }
+    .pepe-hud-cd {
+      font-size: 12px;
+      font-weight: 700;
+      color: #e8f8ff;
+      letter-spacing: 0.05em;
+    }
+    .pepe-hud-hint {
+      font-size: 10px;
+      color: rgba(188, 226, 240, 0.8);
+      letter-spacing: 0.04em;
+    }
+
+    /* ---------------- STYLIZED 3D ANIMATED THEME OVERRIDES ---------------- */
+    #dialogue-portrait {
+      width: 70px;
+      height: 70px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 2px solid rgba(246, 200, 68, 0.85);
+      box-shadow: 0 0 16px rgba(70, 210, 248, 0.35), 0 4px 12px rgba(0, 0, 0, 0.75);
+      flex-shrink: 0;
+      background: #08101c;
+    }
+
+    .subtitle-inner {
+      align-items: center;
+    }
+
+    #cutscene-holo-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: min(100vw, calc(100dvh * 16 / 9));
+      height: min(100dvh, calc(100vw * 9 / 16));
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    #cutscene-holo-ring.active {
+      opacity: 1;
+    }
+
+    .holo-ship-node.lit circle {
+      filter: drop-shadow(0 0 12px rgba(255, 216, 76, 0.95));
+      animation: holoNodePulse 1.8s ease-in-out infinite;
+    }
+    .holo-ship-node.target circle {
+      filter: drop-shadow(0 0 18px rgba(255, 160, 42, 1));
+      animation: holoTargetPulse 1.1s ease-in-out infinite;
+    }
+    @keyframes holoNodePulse {
+      0%, 100% { opacity: 0.78; }
+      50% { opacity: 1; }
+    }
+    @keyframes holoTargetPulse {
+      0%, 100% { opacity: 0.72; }
+      50% { opacity: 1; }
+    }
+
+    /* Mission Control Room Background for every Briefing Overlay */
+    #briefing-screen {
+      background:
+        linear-gradient(180deg, rgba(4, 10, 18, 0.62) 0%, rgba(4, 8, 16, 0.82) 100%),
+        url('assets/cutscene/18_Mission_control_briefing.jpg') center center / cover no-repeat;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+
+    .briefing-header-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      text-align: left;
+    }
+    .briefing-commander-portrait {
+      width: 72px;
+      height: 72px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 2px solid rgba(246, 200, 68, 0.85);
+      box-shadow: 0 0 18px rgba(70, 210, 248, 0.32);
+      flex-shrink: 0;
+    }
+    .briefing-header-copy {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .briefing-main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 12px;
+      align-items: stretch;
+    }
+    @media (max-width: 680px) {
+      .briefing-main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .briefing-holo-box {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1.5px solid rgba(82, 210, 248, 0.45);
+      background: #050a14;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      box-shadow: inset 0 0 18px rgba(48, 192, 240, 0.18);
+    }
+    .briefing-holo-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+    }
+    .briefing-holo-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    #briefing-holo-ring {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #briefing-holo-status {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: #f6ce4c;
+      background: rgba(4, 10, 18, 0.86);
+      border-top: 1px solid rgba(82, 210, 248, 0.3);
+      padding: 5px 10px;
+      text-align: center;
+    }
+
+    /* Official Pepe Elemental Art Portraits */
+    .el-art-img {
+      width: 96px;
+      height: 96px;
+      border-radius: 14px;
+      object-fit: cover;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+    }
+    .el-card.fire .el-art-img { border-color: rgba(255, 148, 56, 0.85); }
+    .el-card.ice .el-art-img { border-color: rgba(88, 226, 255, 0.85); }
+    .el-card.lightning .el-art-img { border-color: rgba(196, 138, 255, 0.85); }
+
+    @media (max-height: 480px) {
+      .subtitle-bar {
+        padding: 8px max(16px, var(--safe-right)) max(10px, env(safe-area-inset-bottom)) max(16px, var(--safe-left));
+      }
+      #dialogue-portrait {
+        width: 52px;
+        height: 52px;
+      }
+    }
+
+    /* ---------------- POST-MISSION 1 HANGAR & MAGNETO MARKET ---------------- */
+    #market-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: #02050a;
+      z-index: 40;
+      pointer-events: auto;
+      overflow: hidden;
+      color: #ffffff;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
+    }
+    #market-overlay.visible {
+      display: flex;
+    }
+
+    .market-stage {
+      position: relative;
+      width: min(100vw, calc(100dvh * 16 / 9));
+      height: min(100dvh, calc(100vw * 9 / 16));
+      background: #02050a;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .market-bg-img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center center;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    #market-stage-dim {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      transition: background 0.22s ease;
+    }
+    #market-stage-dim[data-dim="none"] { background: rgba(2, 6, 16, 0); }
+    #market-stage-dim[data-dim="light"] { background: rgba(3, 8, 20, 0.34); }
+    #market-stage-dim[data-dim="heavy"] { background: rgba(3, 8, 20, 0.68); }
+
+    .market-layer {
+      position: absolute;
+      inset: 0;
+      display: none;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .market-layer.active {
+      display: flex;
+    }
+
+    /* Clean Sci-Fi Shared Controls */
+    .sci-panel {
+      background: rgba(6, 13, 28, 0.86);
+      border: 1px solid rgba(56, 226, 232, 0.55);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72), inset 0 0 18px rgba(42, 220, 230, 0.08);
+      border-radius: 12px;
+      backdrop-filter: blur(10px);
+      pointer-events: auto;
+    }
+    .holo-panel {
+      background: linear-gradient(160deg, rgba(6, 26, 40, 0.72), rgba(6, 14, 28, 0.78));
+      border: 1px solid rgba(64, 240, 238, 0.72);
+      box-shadow: 0 0 28px rgba(40, 226, 232, 0.22), 0 12px 32px rgba(0, 0, 0, 0.72), inset 0 0 24px rgba(56, 236, 238, 0.12);
+      border-radius: 14px;
+      backdrop-filter: blur(6px);
+      pointer-events: auto;
+    }
+
+    .gold-btn {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(13px, 1.35vw, 17px);
+      letter-spacing: 0.06em;
+      padding: 9px 20px;
+      min-height: 44px;
+      border-radius: 999px;
+      border: 1.5px solid #fff0a8;
+      background: linear-gradient(180deg, #f8cc38, #df7e16);
+      color: #160f04;
+      text-shadow: none;
+      box-shadow: 0 5px 16px rgba(0, 0, 0, 0.65), 0 0 16px rgba(248, 201, 36, 0.35);
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.16s ease, opacity 0.15s ease;
+      pointer-events: auto;
+      white-space: nowrap;
+    }
+    .gold-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 7px 22px rgba(0, 0, 0, 0.7), 0 0 24px rgba(248, 201, 36, 0.68);
+    }
+    .gold-btn:disabled {
+      background: linear-gradient(180deg, #566070, #3a4250);
+      border-color: rgba(180, 195, 215, 0.35);
+      color: rgba(235, 242, 255, 0.55);
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+    .gold-btn.sm-btn {
+      min-height: 34px;
+      padding: 6px 14px;
+      font-size: 13px;
+    }
+
+    .teal-btn {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: clamp(11px, 1.15vw, 14px);
+      letter-spacing: 0.06em;
+      padding: 8px 16px;
+      min-height: 44px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 226, 232, 0.65);
+      background: rgba(6, 16, 34, 0.88);
+      color: #ffffff;
+      cursor: pointer;
+      pointer-events: auto;
+      white-space: nowrap;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+    .teal-btn:hover {
+      background: rgba(16, 44, 72, 0.94);
+      transform: translateY(-1px);
+    }
+    .mkt-muted {
+      font-size: 12px;
+      color: rgba(215, 232, 255, 0.72);
+    }
+
+    /* Live Corner Goal Checklist (on all market screens) */
+    #market-corner-goal {
+      position: absolute;
+      top: 2%;
+      left: 1.8%;
+      width: min(260px, 34%);
+      z-index: 12;
+      display: none;
+      padding: 8px 11px;
+    }
+    #market-corner-goal.visible {
+      display: block;
+    }
+    .corner-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      border-bottom: 1px solid rgba(56, 226, 232, 0.35);
+      padding-bottom: 4px;
+      margin-bottom: 5px;
+    }
+    #corner-goal-name {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      color: #56f0f5;
+    }
+    #corner-kodaks-val {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 12px;
+      color: var(--gold);
+      white-space: nowrap;
+    }
+    .corner-check-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    .corner-check-row.ok .chk-icon { color: #4ff28c; font-weight: 700; }
+    .corner-check-row.miss .chk-icon { color: #ff5b6b; font-weight: 700; }
+
+    /* STEP 1: MISSION COMPLETE */
+    #mkt-layer-mission-complete {
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .mc-card {
+      width: min(640px, 92%);
+      padding: 22px 26px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+    }
+    .mc-kicker {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.16em;
+      color: #56f0f5;
+      text-transform: uppercase;
+    }
+    .mc-title {
+      margin: 0;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(26px, 3.6vw, 42px);
+      letter-spacing: 0.05em;
+      color: var(--gold);
+    }
+    .mc-kodaks {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: clamp(16px, 1.9vw, 22px);
+      color: #fff2b2;
+      background: rgba(248, 201, 36, 0.14);
+      border: 1px solid rgba(248, 201, 36, 0.55);
+      border-radius: 999px;
+      padding: 5px 18px;
+    }
+    .mc-sub {
+      font-size: 13px;
+      color: #d6ecff;
+      margin: 0;
+    }
+    .mc-parts-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 7px;
+      width: 100%;
+    }
+    .mc-part-pill {
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(12, 26, 48, 0.85);
+      border: 1px solid rgba(56, 226, 232, 0.5);
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+      color: #ffffff;
+    }
+
+    /* STEP 2: HANGAR UPGRADE PLANNER (Arm Hologram) */
+    #mkt-layer-hangar {
+      align-items: center;
+      justify-content: center;
+      padding: 2.2% 2.5%;
+    }
+    .hangar-holo-shell {
+      width: 100%;
+      height: 100%;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      animation: holoOpen 0.28s ease-out;
+    }
+    @keyframes holoOpen {
+      from { opacity: 0; transform: scaleY(0.92); }
+      to { opacity: 1; transform: scaleY(1); }
+    }
+    .hangar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid rgba(56, 226, 232, 0.4);
+      padding-bottom: 8px;
+    }
+    .hangar-badge {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: #56f0f5;
+      text-transform: uppercase;
+    }
+    .hangar-heading {
+      margin: 0;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(18px, 2.2vw, 28px);
+      letter-spacing: 0.05em;
+      color: #ffffff;
+    }
+    .hangar-kodaks-pill {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(15px, 1.8vw, 22px);
+      color: var(--gold);
+      background: rgba(12, 22, 40, 0.85);
+      border: 1px solid rgba(248, 201, 36, 0.6);
+      border-radius: 999px;
+      padding: 5px 16px;
+    }
+
+    .hangar-main-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 0.95fr 1.25fr;
+      gap: 14px;
+    }
+    .hangar-left-col,
+    .hangar-right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 0;
+    }
+    .ship-holo-box {
+      flex: 1;
+      min-height: 150px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 55%, rgba(44, 228, 232, 0.18), rgba(4, 14, 28, 0.72));
+      border: 1px solid rgba(56, 226, 232, 0.45);
+      border-radius: 12px;
+      padding: 8px;
+      position: relative;
+    }
+    #hangar-ship-canvas,
+    #installed-ship-canvas {
+      width: 100%;
+      max-width: 300px;
+      height: auto;
+      display: block;
+    }
+    .ship-specs-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .ship-spec-box {
+      background: rgba(8, 20, 38, 0.82);
+      border: 1px solid rgba(56, 226, 232, 0.4);
+      border-radius: 9px;
+      padding: 6px 8px;
+      text-align: center;
+    }
+    .ship-spec-k {
+      font-size: 10px;
+      color: #7eeef2;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .ship-spec-v {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+      color: #ffffff;
+    }
+
+    .section-kicker {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: #56f0f5;
+      text-transform: uppercase;
+    }
+    .hangar-inv-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .hangar-inv-chip {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: rgba(10, 22, 42, 0.82);
+      border: 1px solid rgba(56, 226, 232, 0.35);
+      font-size: 11.5px;
+    }
+    .hangar-inv-chip .qty {
+      color: var(--gold);
+      font-weight: 700;
+    }
+
+    .goal-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .goal-tab-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 7px 9px;
+      border-radius: 9px;
+      border: 1px solid rgba(56, 226, 232, 0.38);
+      background: rgba(8, 18, 36, 0.78);
+      color: #ffffff;
+      cursor: pointer;
+      text-align: left;
+    }
+    .goal-tab-btn.active {
+      border-color: var(--gold);
+      background: rgba(248, 201, 36, 0.16);
+      box-shadow: 0 0 12px rgba(248, 201, 36, 0.25);
+    }
+    .goal-tab-btn.done {
+      border-color: #4ff28c;
+    }
+    .gt-name {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .gt-cost {
+      font-size: 11px;
+      color: var(--gold);
+    }
+
+    .checklist-box {
+      flex: 1;
+      background: rgba(6, 16, 34, 0.82);
+      border: 1px solid rgba(56, 226, 232, 0.4);
+      border-radius: 10px;
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+    }
+    .goal-desc-line {
+      font-size: 12.5px;
+      color: #d8f0ff;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .check-row.ok .check-mark { color: #4ff28c; }
+    .check-row.miss .check-mark { color: #ff5b6b; }
+    .check-row.miss { color: #ffd4d8; }
+    .hangar-hint-bar {
+      font-size: 12px;
+      color: #ffe896;
+      background: rgba(248, 201, 36, 0.12);
+      border: 1px solid rgba(248, 201, 36, 0.4);
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+
+    .hangar-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    /* STEP 3: ARRIVING AT THE MARKET */
+    #mkt-layer-arrival {
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 4%;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    .arrival-banner {
+      padding: 16px 28px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .arrival-title {
+      margin: 0;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(28px, 4.2vw, 52px);
+      letter-spacing: 0.08em;
+      color: var(--gold);
+    }
+    .arrival-sub {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: clamp(14px, 1.6vw, 20px);
+      color: #78f2f5;
+      letter-spacing: 0.08em;
+    }
+    .arrival-prompt {
+      margin-top: 6px;
+      font-size: 13px;
+      color: #ffffff;
+      opacity: 0.92;
+      animation: arrivalPulse 1.6s ease-in-out infinite;
+    }
+    @keyframes arrivalPulse {
+      0%, 100% { opacity: 0.65; }
+      50% { opacity: 1; }
+    }
+
+    /* STEP 4: MARKET MAP */
+    #mkt-layer-map {
+      display: none;
+    }
+    #mkt-layer-map.active {
+      display: block;
+    }
+    .mkt-hotspot {
+      position: absolute;
+      pointer-events: auto;
+      cursor: pointer;
+      border-radius: 14px;
+      border: 1.5px solid rgba(56, 226, 232, 0.72);
+      background: rgba(8, 22, 42, 0.14);
+      box-shadow: 0 0 18px rgba(56, 226, 232, 0.28), inset 0 0 14px rgba(56, 226, 232, 0.12);
+      transition: transform 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+      padding: 0;
+      min-width: 44px;
+      min-height: 44px;
+    }
+    .mkt-hotspot:hover,
+    .mkt-hotspot:focus-visible {
+      border-color: var(--gold);
+      background: rgba(248, 201, 36, 0.16);
+      box-shadow: 0 0 28px rgba(248, 201, 36, 0.75);
+      transform: scale(1.02);
+      outline: none;
+      z-index: 10;
+    }
+    .mkt-hotspot-label {
+      position: absolute;
+      left: 50%;
+      top: -15px;
+      transform: translateX(-50%);
+      background: rgba(6, 13, 28, 0.92);
+      border: 1px solid var(--gold);
+      border-radius: 999px;
+      padding: 3px 12px;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(11px, 1.2vw, 15px);
+      letter-spacing: 0.05em;
+      color: #fff3bf;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.75);
+      pointer-events: none;
+    }
+    .mkt-hover-card {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 18px);
+      transform: translateX(-50%) translateY(4px);
+      width: 210px;
+      background: rgba(6, 13, 28, 0.94);
+      border: 1px solid rgba(56, 226, 232, 0.75);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: #ffffff;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    .mkt-hotspot:hover .mkt-hover-card,
+    .mkt-hotspot:focus-visible .mkt-hover-card {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .map-bottom-bar {
+      position: absolute;
+      left: 2%;
+      right: 2%;
+      bottom: 2.5%;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    /* STEP 5: SELLING (Rohan's Design) */
+    #mkt-layer-selling {
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .sell-card {
+      width: min(680px, 92%);
+      max-height: 92%;
+      padding: 13px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      overflow-y: auto;
+    }
+    .broker-voice-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(8, 22, 42, 0.85);
+      border: 1px solid rgba(56, 226, 232, 0.5);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .sound-wave {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .sound-wave span {
+      display: block;
+      width: 3px;
+      height: 10px;
+      border-radius: 2px;
+      background: #56f0f5;
+      animation: waveBar 0.9s ease-in-out infinite;
+    }
+    .sound-wave span:nth-child(2) { animation-delay: 0.15s; }
+    .sound-wave span:nth-child(3) { animation-delay: 0.3s; }
+    .sound-wave span:nth-child(4) { animation-delay: 0.45s; }
+    .sound-wave span:nth-child(5) { animation-delay: 0.6s; }
+    @keyframes waveBar {
+      0%, 100% { height: 6px; opacity: 0.55; }
+      50% { height: 22px; opacity: 1; }
+    }
+    .broker-line {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: clamp(14px, 1.6vw, 18px);
+      color: #ffffff;
+      flex: 1;
+    }
+    .sell-input-row {
+      display: flex;
+      gap: 8px;
+    }
+    #sell-part-input {
+      flex: 1;
+      background: rgba(4, 10, 22, 0.92);
+      border: 1px solid rgba(56, 226, 232, 0.65);
+      border-radius: 10px;
+      padding: 9px 12px;
+      color: #ffffff;
+      font-family: 'VarelaRound', sans-serif;
+      font-size: 14px;
+      outline: none;
+    }
+    #sell-part-input:focus {
+      border-color: var(--gold);
+    }
+    .sell-parts-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .sell-part-chip {
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 226, 232, 0.5);
+      background: rgba(10, 24, 46, 0.86);
+      color: #ffffff;
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .sell-part-chip:hover {
+      border-color: var(--gold);
+      background: rgba(248, 201, 36, 0.18);
+    }
+    #sell-buyers-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+    }
+    #sell-buyers-wrap.visible {
+      display: flex;
+    }
+    .buyer-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(8, 18, 36, 0.88);
+      border: 1px solid rgba(56, 226, 232, 0.4);
+    }
+    .buyer-row.best {
+      border-color: var(--gold);
+      background: rgba(44, 34, 12, 0.58);
+    }
+    .buyer-portrait {
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      object-fit: contain;
+      background: #040812;
+      border: 1px solid rgba(56, 226, 232, 0.5);
+      flex-shrink: 0;
+    }
+    .buyer-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .buyer-name-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .buyer-name {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .best-offer-badge {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: #160f04;
+      text-shadow: none;
+    }
+    .buyer-offer {
+      font-size: 12px;
+      color: #d8ecff;
+    }
+    .buyer-note {
+      color: #6ef0f8;
+      font-size: 11px;
+    }
+
+    /* KODAKS TRANSFERRED animation box */
+    #sell-transfer-modal {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 16px;
+      border-radius: 12px;
+      background: rgba(8, 22, 42, 0.94);
+      border: 1.5px solid var(--gold);
+      text-align: center;
+    }
+    #sell-transfer-modal.visible {
+      display: flex;
+    }
+    .transfer-title {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 22px;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+    }
+    .transfer-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      width: 100%;
+    }
+    .transfer-coins-track {
+      position: relative;
+      width: 160px;
+      height: 36px;
+      overflow: hidden;
+    }
+    .fly-coin {
+      position: absolute;
+      left: 0;
+      top: 5px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fff2a8, #f2a418);
+      border: 1.5px solid #fff0a8;
+      color: #160f04;
+      text-shadow: none;
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+      animation: coinFly 0.85s ease-in-out forwards;
+    }
+    @keyframes coinFly {
+      0% { transform: translateX(0) scale(0.7); opacity: 0; }
+      20% { opacity: 1; }
+      80% { opacity: 1; }
+      100% { transform: translateX(132px) scale(1); opacity: 0; }
+    }
+    .transfer-delta {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 24px;
+      color: #4ff28c;
+    }
+    .transfer-balances {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 14px;
+      color: #ffffff;
+    }
+
+    /* STEP 6: TRADER STALLS */
+    #mkt-layer-trader {
+      display: none;
+    }
+    #mkt-layer-trader.active {
+      display: block;
+    }
+    .trader-trade-panel {
+      position: absolute;
+      top: 2.2%;
+      right: 1.8%;
+      bottom: 13%;
+      width: min(46%, 540px);
+      min-width: 300px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow: hidden;
+    }
+    .trader-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid rgba(56, 226, 232, 0.4);
+      padding-bottom: 6px;
+    }
+    .trader-name-title {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(15px, 1.65vw, 21px);
+      color: var(--gold);
+      letter-spacing: 0.04em;
+    }
+    .trader-cols {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .trader-col {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+    }
+    .trader-col-head {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: #56f0f5;
+      border-bottom: 1px solid rgba(56, 226, 232, 0.28);
+      padding-bottom: 4px;
+    }
+    .trader-col-scroll {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding-right: 2px;
+    }
+    .stall-row {
+      width: 100%;
+      text-align: left;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 226, 232, 0.35);
+      background: rgba(8, 18, 36, 0.86);
+      color: #ffffff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .stall-row:hover:not(:disabled) {
+      border-color: var(--gold);
+      background: rgba(248, 201, 36, 0.15);
+    }
+    .stall-row:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+    .stall-row.best-price {
+      border-color: rgba(248, 201, 36, 0.78);
+    }
+    .stall-row-main {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+    }
+    .stall-item-name {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .best-price-tag {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: #160f04;
+      text-shadow: none;
+      white-space: nowrap;
+    }
+    .stall-row-sub {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+    }
+    .stall-note {
+      color: #b5d8f5;
+      font-size: 10px;
+    }
+    .stall-price {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: 13px;
+      color: var(--gold);
+      white-space: nowrap;
+    }
+    .stall-buy-lbl {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 10px;
+      color: #56f0f5;
+    }
+    .trader-bottom-bar {
+      position: absolute;
+      left: 1.8%;
+      right: 1.8%;
+      bottom: 2%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+    }
+    .trader-speech-bar {
+      flex: 1;
+      padding: 9px 15px;
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: clamp(12px, 1.3vw, 16px);
+      color: #ffffff;
+    }
+
+    /* STEP 7: INSTALLING & UPGRADE INSTALLED */
+    #mkt-layer-installing {
+      align-items: flex-end;
+      justify-content: center;
+      padding: 3.5%;
+    }
+    .install-progress-panel {
+      width: min(620px, 92%);
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .install-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    #install-bar-label {
+      font-family: 'LilitaOne', sans-serif;
+      font-size: clamp(17px, 2vw, 24px);
+      color: var(--gold);
+      letter-spacing: 0.05em;
+    }
+    #install-bar-pct {
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 16px;
+      color: #56f0f5;
+    }
+    .install-track {
+      width: 100%;
+      height: 16px;
+      border-radius: 999px;
+      background: rgba(4, 10, 22, 0.92);
+      border: 1px solid rgba(56, 226, 232, 0.65);
+      overflow: hidden;
+    }
+    #install-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38e2e8, #f8c924);
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    #mkt-layer-installed,
+    #mkt-layer-mission2 {
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .installed-card {
+      width: min(700px, 92%);
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .installed-grid {
+      display: grid;
+      grid-template-columns: 0.9fr 1.1fr;
+      gap: 16px;
+      align-items: center;
+    }
+    .stat-upgrade-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+    .stat-upgrade-head {
+      display: flex;
+      justify-content: space-between;
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .stat-upgrade-vals .before { color: #9ec0e0; }
+    .stat-upgrade-vals .arrow { color: #56f0f5; margin: 0 5px; }
+    .stat-upgrade-vals .after { color: #4ff28c; }
+    .stat-bar-track {
+      position: relative;
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(6, 14, 28, 0.9);
+      border: 1px solid rgba(56, 226, 232, 0.45);
+      overflow: hidden;
+    }
+    .stat-bar-after {
+      position: absolute;
+      inset: 0 auto 0 0;
+      background: linear-gradient(90deg, #38e2e8, #4ff28c);
+      border-radius: 999px;
+    }
+    .stat-bar-before {
+      position: absolute;
+      inset: 0 auto 0 0;
+      background: rgba(120, 175, 220, 0.55);
+      border-radius: 999px;
+      z-index: 2;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="ui-root">
+    <!-- Damage Red Flash Overlay -->
+    <div id="damage-flash" aria-hidden="true"></div>
+
+    <!-- Gameplay HUD -->
+    <div id="hud">
+      <!-- Low Health (<25) Pulsing Red DANGER Warning -->
+      <div id="danger-warning" role="alert">⚠ DANGER • LOW HEALTH</div>
+
+      <!-- Bottom-Left Pepe Elemental Power & Cooldown Ring (Space & Boarding) -->
+      <div id="pepe-power-hud" aria-label="Pepe Elemental Power">
+        <button id="btn-pepe-power" class="pepe-ring-btn" type="button" title="Use Pepe Power [F]">
+          <svg class="pepe-ring-svg" viewBox="0 0 60 60" aria-hidden="true">
+            <circle class="pepe-ring-bg" cx="30" cy="30" r="26" />
+            <circle id="pepe-ring-fill" class="pepe-ring-fill" cx="30" cy="30" r="26" />
+          </svg>
+          <span id="pepe-ring-icon" class="pepe-ring-core">🔥</span>
+        </button>
+        <div class="pepe-hud-info">
+          <div class="pepe-hud-head">
+            <span id="pepe-hud-name" class="pepe-hud-name">FIRE</span>
+            <button id="btn-pepe-mode" class="pepe-mode-btn" type="button" title="Toggle 1P / 2P Pepe Control">1P</button>
+          </div>
+          <span id="pepe-hud-cd" class="pepe-hud-cd">READY [F]</span>
+          <span id="pepe-hud-hint" class="pepe-hud-hint">Q: Switch • F: Use</span>
+        </div>
+      </div>
+
+      <!-- Sci-Fi Space Battle HUD (Training 1 & Mission 1 Space) -->
+      <div id="space-hud" aria-label="Space Battle HUD">
+        <!-- Top-Left: Health bar with Crystal Charge and Kodaks underneath -->
+        <div class="bhud-top-left">
+          <div class="bhud-crystal-emblem" aria-hidden="true">
+            <svg width="24" height="28" viewBox="0 0 24 28" fill="none">
+              <polygon points="12,1.5 19.5,8.5 16.5,24 12,26.5 7.5,24 4.5,8.5" fill="rgba(56, 200, 255, 0.32)" stroke="#88ecff" stroke-width="1.6" stroke-linejoin="round" />
+              <polygon points="12,4 16.2,9 12,19 7.8,9" fill="#d8fbff" opacity="0.92" />
+            </svg>
+          </div>
+          <div class="bhud-bars-col">
+            <div class="bhud-health-track" title="Foxtrot 1 Hull">
+              <div id="shud-health-fill" class="bhud-health-fill"></div>
+            </div>
+            <div id="shud-charge-row" class="bhud-charge-row shud-charge-row" title="Energy Crystal Charge (E)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                <polygon points="12,1 19,9 16,22 12,24 8,22 5,9" fill="rgba(64, 212, 255, 0.55)" stroke="#9cf2ff" stroke-width="1.8" stroke-linejoin="round" />
+              </svg>
+              <div class="bhud-charge-track">
+                <div id="shud-charge-fill" class="shud-charge-fill"></div>
+              </div>
+              <span id="shud-crystal-val" class="bhud-charge-val">0/3</span>
+            </div>
+            <div class="shud-meta-row">
+              <div class="bhud-kodaks-row" title="Kodaks">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                  <polygon points="12,2 20,7 20,17 12,22 4,17 4,7" fill="rgba(180, 238, 255, 0.35)" stroke="#c2f4ff" stroke-width="1.6" />
+                </svg>
+                <span>KODAKS: <span id="shud-kodak-val">0</span></span>
+              </div>
+              <span id="shud-shield-tag" class="shud-shield-tag">SHIELD ⌘</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Right: Ships Counter (Ships X/20) -->
+        <div class="shud-bottom-right" title="Helios Ships Destroyed">
+          <div class="bhud-parts-text">
+            <span id="shud-ships-head" class="bhud-parts-head">SHIPS</span>
+            <span id="shud-ships-val" class="bhud-parts-val">0/20</span>
+          </div>
+          <svg class="bhud-parts-icon" viewBox="0 0 28 28" fill="none">
+            <polygon points="14,2 24,22 14,17 4,22" fill="rgba(140, 230, 248, 0.32)" stroke="#c8f6ff" stroke-width="1.7" stroke-linejoin="round" />
+            <circle cx="14" cy="12" r="2.4" fill="#ffe084" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Sci-Fi On-Foot Boarding HUD (Training 2 & Mission 1 Boarding) -->
+      <div id="boarding-hud" aria-label="Boarding HUD">
+        <!-- Top-Left: Health bar with Crystal Charge and Kodaks underneath -->
+        <div class="bhud-top-left">
+          <div class="bhud-crystal-emblem" aria-hidden="true">
+            <svg width="24" height="28" viewBox="0 0 24 28" fill="none">
+              <polygon points="12,1.5 19.5,8.5 16.5,24 12,26.5 7.5,24 4.5,8.5" fill="rgba(145, 232, 248, 0.25)" stroke="#b4f4ff" stroke-width="1.6" stroke-linejoin="round" />
+              <polygon points="12,4 16.2,9 12,19 7.8,9" fill="#e2fcff" opacity="0.88" />
+            </svg>
+          </div>
+          <div class="bhud-bars-col">
+            <div class="bhud-health-track" title="Suit Health">
+              <div id="bhud-health-fill" class="bhud-health-fill"></div>
+            </div>
+            <div class="bhud-charge-row" title="Crystal Charge">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                <path d="M12 2L4 6v6c0 5.5 3.4 9.5 8 11 4.6-1.5 8-5.5 8-11V6l-8-4z" fill="rgba(180, 240, 255, 0.35)" stroke="#b8f2ff" stroke-width="1.8" />
+              </svg>
+              <div class="bhud-charge-track">
+                <div id="bhud-charge-fill" class="bhud-charge-fill"></div>
+              </div>
+              <span id="bhud-crystal-val" class="bhud-charge-val">0/3</span>
+            </div>
+            <div class="bhud-kodaks-row" title="Kodaks">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                <polygon points="12,2 20,7 20,17 12,22 4,17 4,7" fill="rgba(180, 238, 255, 0.35)" stroke="#c2f4ff" stroke-width="1.6" />
+              </svg>
+              <span>KODAKS: <span id="bhud-kodak-val">0</span></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Left: Pepe Elemental Power Wheel -->
+        <div class="bhud-bottom-left" aria-label="Pepe Elemental Power">
+          <div id="bhud-pepe-label" class="bhud-pepe-label">FIRE</div>
+          <div class="bhud-pepe-wheel">
+            <button id="bhud-el-fire" class="bhud-el-btn active" data-el="fire" type="button" title="Fire [1]">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M12 2c.8 4.2-3 6.2-3 10.2 0 2.5 1.8 4.3 3.8 4.3 2.3 0 3.7-2 3.7-4.5 0-1.9-.9-3.6-1.9-5 2.8 1.5 4.9 4.7 4.9 8.2 0 4-3.2 6.8-7.5 6.8S4.5 19.2 4.5 15.2C4.5 10.2 8.2 6.8 12 2z" fill="#fff2d6" />
+              </svg>
+            </button>
+            <button id="bhud-el-water" class="bhud-el-btn" data-el="water" type="button" title="Water [2]">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M12 2.5C12 2.5 5.5 10 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z" fill="rgba(120, 232, 255, 0.35)" stroke="#c8f6ff" stroke-width="1.8" />
+                <path d="M9.2 15.2a3 3 0 0 0 3 2.6" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+            </button>
+            <button id="bhud-el-air" class="bhud-el-btn" data-el="air" type="button" title="Air [3]">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M3 9h11.5a2.5 2.5 0 1 0-2.2-3.7M3 13h14.5a2.5 2.5 0 1 1-2.2 3.7M4 17h7.5" stroke="#e4f8ff" stroke-width="1.9" stroke-linecap="round" />
+              </svg>
+            </button>
+            <button id="bhud-el-earth" class="bhud-el-btn" data-el="earth" type="button" title="Earth [4]">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <polygon points="3,19 9.5,7 14,14 16.8,10.5 21,19" fill="rgba(160, 236, 128, 0.35)" stroke="#d6ffbe" stroke-width="1.7" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <div class="bhud-pepe-center">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="4" stroke="#9ad8ec" stroke-width="2" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Right: Parts Counter -->
+        <div class="bhud-bottom-right" title="Ship Parts to Steal">
+          <div class="bhud-parts-text">
+            <span class="bhud-parts-head">PARTS</span>
+            <span id="bhud-parts-val" class="bhud-parts-val">0/3</span>
+          </div>
+          <svg class="bhud-parts-icon" viewBox="0 0 28 28" fill="none">
+            <path d="M18.6 4.2a5.2 5.2 0 0 0-6.6 6.4L4.8 17.8a2.1 2.1 0 1 0 3 3l7.2-7.2a5.2 5.2 0 0 0 6.4-6.6l-2.9 2.9-2.8-2.8 2.9-2.9z" fill="rgba(168, 236, 250, 0.35)" stroke="#d2f6ff" stroke-width="1.7" stroke-linejoin="round" />
+            <circle cx="21" cy="21" r="3.4" stroke="#a6e8f8" stroke-width="1.7" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="hud-top">
+        <div class="hud-panel hud-left">
+          <div class="hud-row">
+            <span id="hull-label" class="hud-label">Foxtrot 1 Hull</span>
+            <span id="hp-text" class="hud-label">100%</span>
+          </div>
+          <div class="health-track">
+            <div id="health-fill" class="health-fill"></div>
+          </div>
+          <div class="hud-row">
+            <div class="lives-row" id="lives-container" aria-label="Lives">
+              <svg class="life-icon" id="life-1" viewBox="0 0 28 28">
+                <path d="M14 2 L19 10 L26 16 L18 17 L21 25 L14 22 L7 25 L10 17 L2 16 L9 10 Z" fill="#f7f5ee" stroke="#1b1526" stroke-width="2.2" stroke-linejoin="round" />
+                <circle cx="14" cy="9" r="3.2" fill="#1e90e8" stroke="#1b1526" stroke-width="1.6" />
+              </svg>
+              <svg class="life-icon" id="life-2" viewBox="0 0 28 28">
+                <path d="M14 2 L19 10 L26 16 L18 17 L21 25 L14 22 L7 25 L10 17 L2 16 L9 10 Z" fill="#f7f5ee" stroke="#1b1526" stroke-width="2.2" stroke-linejoin="round" />
+                <circle cx="14" cy="9" r="3.2" fill="#1e90e8" stroke="#1b1526" stroke-width="1.6" />
+              </svg>
+            </div>
+            <div id="shield-pill" class="shield-pill">Shield [⌘]</div>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="hud-panel counters-panel">
+            <div class="counter-item" title="Keronoid Crystals">
+              <svg width="24" height="28" viewBox="0 0 24 28">
+                <polygon points="12,1 21,9 18,23 12,27 6,23 3,9" fill="#46d8f4" stroke="#1b1526" stroke-width="2.2" stroke-linejoin="round" />
+                <polygon points="12,3 17,9 12,18 7,9" fill="#b4f5ff" opacity="0.75" />
+              </svg>
+              <div>
+                <span id="keronoid-count" class="counter-val cyan">0</span>
+                <span class="counter-sub">Keronoids</span>
+              </div>
+            </div>
+            <div id="scouts-counter-item" class="counter-item" title="Helios Scouts Remaining">
+              <svg width="26" height="26" viewBox="0 0 28 28">
+                <circle cx="14" cy="14" r="9" fill="#f6f4ec" stroke="#1b1526" stroke-width="2.2" />
+                <circle cx="14" cy="14" r="4.5" fill="#ffd24c" stroke="#1b1526" stroke-width="1.8" />
+                <polygon points="14,1 17,6 11,6" fill="#d6a526" stroke="#1b1526" stroke-width="1.4" />
+                <polygon points="26,14 21,17 21,11" fill="#d6a526" stroke="#1b1526" stroke-width="1.4" />
+                <polygon points="2,14 7,17 7,11" fill="#d6a526" stroke="#1b1526" stroke-width="1.4" />
+              </svg>
+              <div>
+                <span id="scouts-count" class="counter-val gold">6</span>
+                <span class="counter-sub">Scouts</span>
+              </div>
+            </div>
+            <!-- Boarding Parts Checklist (Training 2) -->
+            <div id="parts-checklist" class="parts-checklist">
+              <div class="parts-header">
+                <span>Ship Parts</span>
+                <span id="parts-progress">0/3 Found</span>
+              </div>
+              <div id="part-row-engine" class="part-item">
+                <span class="part-dot" id="part-dot-engine"></span>
+                <span>Engine</span>
+              </div>
+              <div id="part-row-cannon" class="part-item">
+                <span class="part-dot" id="part-dot-cannon"></span>
+                <span>Cannon</span>
+              </div>
+              <div id="part-row-shield" class="part-item">
+                <span class="part-dot" id="part-dot-shield"></span>
+                <span>Shield Generator</span>
+              </div>
+              <div id="part-row-thruster" class="part-item" style="display:none">
+                <span class="part-dot" id="part-dot-thruster"></span>
+                <span>Thruster Array</span>
+              </div>
+              <div id="part-row-corecell" class="part-item" style="display:none">
+                <span class="part-dot" id="part-dot-corecell"></span>
+                <span>Reactor Cell</span>
+              </div>
+            </div>
+          </div>
+          <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause (P)" title="Pause [P]">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="5" y="4" width="5" height="16" rx="1.5" />
+              <rect x="14" y="4" width="5" height="16" rx="1.5" />
+            </svg>
+          </button>
+          <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle Audio">
+            <svg id="icon-sound-on" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+              <path d="M19 5a9.5 9.5 0 0 1 0 14" />
+            </svg>
+            <svg id="icon-sound-off" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
+              <line x1="22" y1="9" x2="16" y2="15" />
+              <line x1="16" y1="9" x2="22" y2="15" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Persistent Current Objective Tracker (Top Center) -->
+      <div id="objective-tracker">
+        <span class="obj-tracker-tag">Objective:</span>
+        <span id="objective-tracker-text"></span>
+      </div>
+
+      <!-- Big Mid-Screen Objective Change Banner (3s) -->
+      <div id="objective-banner">
+        <div id="objective-banner-kicker" class="objective-banner-kicker">Mission Update</div>
+        <div id="objective-banner-text"></div>
+      </div>
+
+      <!-- Corner On-Foot Controls Toast (shown briefly when docking in Mission 1) -->
+      <div id="onfoot-controls-toast">
+        <div class="onfoot-toast-title">Controls On Foot</div>
+        <div class="onfoot-toast-row"><span class="kbd-key">← ↑ ↓ →</span> <span>Move</span></div>
+        <div class="onfoot-toast-row"><span class="kbd-key">Space</span> <span>Shoot</span></div>
+        <div class="onfoot-toast-row"><span class="kbd-key">⌘ Cmd</span> <span>Shield</span></div>
+      </div>
+
+      <!-- Mission 1 Power Core Bar & Escape Countdown -->
+      <div id="power-core-hud">
+        <span id="power-core-label">HELIOS POWER CORE</span>
+        <div class="core-hp-track"><div id="power-core-fill"></div></div>
+      </div>
+      <div id="escape-timer-banner">
+        <span class="escape-title">CORE OVERLOAD • REACH FOXTROT 1</span>
+        <span id="escape-timer-val">1:00</span>
+      </div>
+      <div id="escape-red-vignette"></div>
+
+      <!-- Mission 1 Boss Turret Red Markers + Health Bars & Docking Bay Marker -->
+      <div id="turret-markers-layer">
+        <div id="turret-marker-0" class="turret-marker"><div class="turret-diamond"></div><div class="turret-hp-track"><div id="turret-hp-0" class="turret-hp-fill"></div></div></div>
+        <div id="turret-marker-1" class="turret-marker"><div class="turret-diamond"></div><div class="turret-hp-track"><div id="turret-hp-1" class="turret-hp-fill"></div></div></div>
+        <div id="turret-marker-2" class="turret-marker"><div class="turret-diamond"></div><div class="turret-hp-track"><div id="turret-hp-2" class="turret-hp-fill"></div></div></div>
+        <div id="turret-marker-3" class="turret-marker"><div class="turret-diamond"></div><div class="turret-hp-track"><div id="turret-hp-3" class="turret-hp-fill"></div></div></div>
+      </div>
+      <div id="docking-bay-marker">
+        <div class="docking-pill">▼ FLY INTO DOCKING BAY</div>
+      </div>
+
+      <div id="mission-toast"></div>
+
+      <!-- Radio Comms Toast (Training 2 & Mission 1 Sibling Tips) -->
+      <div id="radio-toast">
+        <img id="radio-portrait" class="radio-portrait" src="assets/portraits/ashlyn.png" alt="Radio Comms">
+        <div class="radio-body">
+          <div class="radio-header">
+            <span class="radio-dot"></span>
+            <span id="radio-speaker" class="radio-speaker">Ashlyn • Mission Control</span>
+          </div>
+          <p id="radio-text" class="radio-text"></p>
+        </div>
+      </div>
+
+      <!-- Energy Crystal Charge Meter (Space Battles) -->
+      <div id="charge-dock" class="charge-dock">
+        <div id="charge-panel" class="charge-panel">
+          <div class="crystal-slots">
+            <svg class="crystal-slot" id="slot-1" viewBox="0 0 24 28">
+              <polygon points="12,1 21,10 17,24 12,27 7,24 3,10" fill="#e54ae0" stroke="#1b1526" stroke-width="2.2" />
+              <polygon points="12,4 16,10 12,18 8,10" fill="#ffd1fd" opacity="0.8" />
+            </svg>
+            <svg class="crystal-slot" id="slot-2" viewBox="0 0 24 28">
+              <polygon points="12,1 21,10 17,24 12,27 7,24 3,10" fill="#e54ae0" stroke="#1b1526" stroke-width="2.2" />
+              <polygon points="12,4 16,10 12,18 8,10" fill="#ffd1fd" opacity="0.8" />
+            </svg>
+            <svg class="crystal-slot" id="slot-3" viewBox="0 0 24 28">
+              <polygon points="12,1 21,10 17,24 12,27 7,24 3,10" fill="#e54ae0" stroke="#1b1526" stroke-width="2.2" />
+              <polygon points="12,4 16,10 12,18 8,10" fill="#ffd1fd" opacity="0.8" />
+            </svg>
+          </div>
+          <span id="charge-label" class="charge-text">0/3 Energy</span>
+        </div>
+      </div>
+
+      <!-- Screen-Space Aim & Lock-On Reticles -->
+      <div id="aim-reticle">
+        <svg width="44" height="44" viewBox="0 0 44 44">
+          <circle cx="22" cy="22" r="15" fill="none" stroke="#070b16" stroke-width="4.5" opacity="0.6" />
+          <circle cx="22" cy="22" r="15" fill="none" stroke="#46dcff" stroke-width="2.2" />
+          <line x1="22" y1="2" x2="22" y2="10" stroke="#eef4ff" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="22" y1="34" x2="22" y2="42" stroke="#eef4ff" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="2" y1="22" x2="10" y2="22" stroke="#eef4ff" stroke-width="2.2" stroke-linecap="round" />
+          <line x1="34" y1="22" x2="42" y2="22" stroke="#eef4ff" stroke-width="2.2" stroke-linecap="round" />
+          <circle cx="22" cy="22" r="2.5" fill="#f8c924" />
+        </svg>
+      </div>
+
+      <div id="lockon-reticle">
+        <svg width="68" height="68" viewBox="0 0 68 68" fill="none">
+          <!-- Top-Left Bracket -->
+          <path class="bracket-stroke" d="M18 8 H8 V18" stroke-width="2.8" stroke-linecap="square" />
+          <!-- Top-Right Bracket -->
+          <path class="bracket-stroke" d="M50 8 H60 V18" stroke-width="2.8" stroke-linecap="square" />
+          <!-- Bottom-Left Bracket -->
+          <path class="bracket-stroke" d="M8 50 V60 H18" stroke-width="2.8" stroke-linecap="square" />
+          <!-- Bottom-Right Bracket -->
+          <path class="bracket-stroke" d="M60 50 V60 H50" stroke-width="2.8" stroke-linecap="square" />
+          <!-- Inner subtle target ticks -->
+          <line class="bracket-stroke" x1="34" y1="22" x2="34" y2="27" stroke-width="1.8" opacity="0.85" />
+          <line class="bracket-stroke" x1="34" y1="41" x2="34" y2="46" stroke-width="1.8" opacity="0.85" />
+          <line class="bracket-stroke" x1="22" y1="34" x2="27" y2="34" stroke-width="1.8" opacity="0.85" />
+          <line class="bracket-stroke" x1="41" y1="34" x2="46" y2="34" stroke-width="1.8" opacity="0.85" />
+          <circle cx="34" cy="34" r="2.2" fill="#ffe288" />
+        </svg>
+        <span class="bracket-tag">BLAST [E]</span>
+      </div>
+
+      <div id="offscreen-indicator">
+        <svg width="38" height="38" viewBox="0 0 38 38">
+          <polygon id="offscreen-arrow-poly" points="19,3 33,31 19,25 5,31" fill="#f8c924" stroke="#070b16" stroke-width="2.5" stroke-linejoin="round" />
+        </svg>
+      </div>
+
+      <!-- Touch Controls (Mobile / Coarse Pointer) -->
+      <div id="touch-controls">
+        <div id="joystick-zone">
+          <div id="joystick-knob"></div>
+        </div>
+        <div class="touch-actions">
+          <button id="btn-touch-shield" class="touch-btn" type="button">SHIELD</button>
+          <button id="btn-touch-blast" class="touch-btn" type="button">
+            <span id="touch-blast-title">BLAST</span>
+            <span id="touch-blast-sub" style="font-size:11px;opacity:0.9">0/3</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mission 1 Final Cutscene Letterbox Bars -->
+    <div id="outro-letterbox">
+      <div class="outro-bar top"></div>
+      <div class="outro-bar bottom"></div>
+    </div>
+
+    <!-- Title Screen (Full-Frame Official Art + Clickable LAUNCH Button) -->
+    <div id="title-screen" class="screen-overlay visible">
+      <div class="title-stage">
+        <div class="title-art-wrap">
+          <img class="title-art-img" src="assets/cutscene/00_Title_screen.jpg" alt="The Combat Loop">
+        </div>
+        <canvas id="title-stars-canvas" aria-hidden="true"></canvas>
+
+        <button id="btn-start" class="launch-btn" type="button" data-gate="loading" aria-label="LAUNCH" disabled>
+          LOADING...
+        </button>
+
+        <div class="title-footer">
+          <div id="title-continue-wrap">
+            <button id="btn-title-continue" class="continue-save-btn" type="button">CONTINUE</button>
+          </div>
+          <div id="title-post-m1">
+            <div class="m2-soon-label">Mission 2 Ready</div>
+            <div class="mkt-btn-group">
+              <button id="btn-title-open-hangar" class="replay-m1-btn" type="button">Hangar &amp; Magneto Market</button>
+              <button id="btn-title-replay-m1" class="replay-m1-btn" type="button">Next Mission Briefing</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mission Briefing & Pause Overlay (Mission Control Backdrop + Commander + Helios Battle Hologram) -->
+    <div id="briefing-screen" class="screen-overlay">
+      <div class="briefing-card">
+        <div class="briefing-header briefing-header-row">
+          <img class="briefing-commander-portrait" src="assets/portraits/commander.png" alt="Commander">
+          <div class="briefing-header-copy">
+            <div id="briefing-kicker" class="briefing-kicker">Mission Briefing</div>
+            <h2 id="briefing-title" class="briefing-title">FLIGHT TEST</h2>
+            <p id="briefing-sub" class="briefing-sub"></p>
+          </div>
+        </div>
+
+        <div class="briefing-main-grid">
+          <div class="briefing-section">
+            <h3 class="briefing-section-title">Objectives</h3>
+            <ol id="briefing-objectives" class="briefing-objectives"></ol>
+          </div>
+
+          <div class="briefing-holo-box" aria-label="Helios Battle Hologram">
+            <div class="briefing-holo-stage">
+              <img class="briefing-holo-img" src="assets/cutscene/07_Helios_battle_hologram.jpg" alt="Helios Battle Hologram">
+              <svg id="briefing-holo-ring" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+            <div id="briefing-holo-status">HELIOS RING • 0/16 DEFEATED</div>
+          </div>
+        </div>
+
+        <div id="briefing-controls-grid" class="briefing-controls-grid">
+          <div class="briefing-section">
+            <h3 id="briefing-controls-title" class="briefing-section-title">Controls</h3>
+            <div id="briefing-controls" class="briefing-controls"></div>
+          </div>
+          <div id="briefing-controls-secondary-box" class="briefing-section" style="display:none">
+            <h3 id="briefing-controls-secondary-title" class="briefing-section-title">Controls On Foot</h3>
+            <div id="briefing-controls-secondary" class="briefing-controls"></div>
+          </div>
+        </div>
+
+        <div class="briefing-footer">
+          <button id="btn-briefing-start" class="briefing-start-btn" type="button">START</button>
+          <div id="briefing-hint" class="briefing-hint">Press Space or Click to Start • Press P anytime to Pause</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Training 1 Victory Screen -->
+    <div id="victory-screen" class="screen-overlay">
+      <div class="debrief-card">
+        <div class="mission-badge">Mission Debrief</div>
+        <h2 class="debrief-title">Training Complete!</h2>
+        <p class="debrief-sub">All Helios scouts neutralized. Foxtrot 1 cleared to dock at Star Command!</p>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div id="stat-scouts" class="stat-num gold">6/6</div>
+            <div class="stat-name">Scouts Defeated</div>
+          </div>
+          <div class="stat-box">
+            <div id="stat-keronoids" class="stat-num cyan">0</div>
+            <div class="stat-name">Keronoids</div>
+          </div>
+          <div class="stat-box">
+            <div id="stat-parts" class="stat-num magenta">0</div>
+            <div class="stat-name">Ship Parts</div>
+          </div>
+          <div class="stat-box">
+            <div id="stat-time" class="stat-num">0:00</div>
+            <div class="stat-name">Mission Time</div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-dock-command" class="cta-btn" type="button">DOCK AT STAR COMMAND</button>
+          <button id="btn-play-again" class="secondary-btn" type="button">REPLAY TRAINING 1</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Training 1 / Mission 1 Space Defeat Screen -->
+    <div id="gameover-screen" class="screen-overlay">
+      <div class="debrief-card">
+        <div class="mission-badge">Mission Interrupted</div>
+        <h2 class="debrief-title defeat">Foxtrot 1 Down!</h2>
+        <p class="debrief-sub">Watch out for Helios shots and use your Shield Pulse to deflect fire.</p>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div id="go-scouts" class="stat-num gold">0/6</div>
+            <div class="stat-name">Scouts Defeated</div>
+          </div>
+          <div class="stat-box">
+            <div id="go-keronoids" class="stat-num cyan">0</div>
+            <div class="stat-name">Keronoids</div>
+          </div>
+        </div>
+        <button id="btn-retry" class="cta-btn" type="button">TRY AGAIN</button>
+      </div>
+    </div>
+
+    <!-- Illustrated Cutscene Overlay (Opening Narration, First Briefing & Mission 1 Briefing) -->
+    <div id="dialogue-overlay">
+      <div id="motion-comic-stage">
+        <img id="comic-layer-a" class="comic-slide" alt="Cutscene panel">
+        <img id="comic-layer-b" class="comic-slide" alt="Cutscene panel">
+        <svg id="cutscene-holo-ring" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div id="comic-gold-pulse"></div>
+        <div id="cutscene-flash"></div>
+      </div>
+
+      <button id="btn-skip-cutscene" class="cutscene-skip-btn" type="button">
+        <span id="cutscene-esc-chip" class="cutscene-esc-chip">ESC</span>
+        <span id="cutscene-skip-label">Skip</span>
+      </button>
+
+      <div class="subtitle-stage">
+        <div class="subtitle-bar">
+          <div class="subtitle-inner">
+            <img id="dialogue-portrait" class="dialogue-portrait" src="assets/portraits/commander.png" alt="Speaker">
+            <div class="subtitle-body">
+              <span id="dialogue-speaker" class="dialogue-speaker">COMMANDER</span>
+              <p id="dialogue-text" class="dialogue-text"></p>
+            </div>
+            <span id="cutscene-hint" class="cutscene-hint">▶ Space / Click</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cutscene Fade Transition Layer -->
+    <div id="cutscene-fade"></div>
+
+    <!-- Character Select Screen -->
+    <div id="charselect-screen" class="screen-overlay">
+      <div class="charselect-header">
+        <div class="mission-badge">Training 2 • Boarding Squad</div>
+        <h2 class="charselect-title">SELECT YOUR PILOT</h2>
+        <p class="charselect-sub">
+          Choose who boards the Helios warship on foot. The other sibling stays at Mission Control to guide you over the radio.
+        </p>
+      </div>
+
+      <div class="char-grid">
+        <div id="card-asher" class="char-card">
+          <img class="char-portrait" src="assets/portraits/asher.png" alt="Asher Sebastopol">
+          <h3 class="char-name">Asher Sebastopol</h3>
+          <div class="char-meta">Flight Officer • 6'3" • Robotic Right Arm</div>
+          <p class="char-desc">Steady combat pilot and engineer. Custom-built right prosthetic arm engineered for heavy recoil.</p>
+          <button id="btn-pick-asher" class="char-pick-btn" type="button">DEPLOY AS ASHER</button>
+        </div>
+
+        <div id="card-ashlyn" class="char-card">
+          <img class="char-portrait" src="assets/portraits/ashlyn.png" alt="Ashlyn Sebastopol">
+          <h3 class="char-name">Ashlyn Sebastopol</h3>
+          <div class="char-meta">Flight Officer • 6'1" • Robotic Right Arm</div>
+          <p class="char-desc">Sharp tactical pilot and engineer. Custom-built right prosthetic arm tuned for rapid ship breaching.</p>
+          <button id="btn-pick-ashlyn" class="char-pick-btn" type="button">DEPLOY AS ASHLYN</button>
+        </div>
+      </div>
+
+      <div class="pepe-note">
+        <img src="assets/portraits/pepe.png" alt="Pepe">
+        <span><strong>Pepe</strong> always deploys with the chosen pilot—pick his elemental power before boarding!</span>
+      </div>
+    </div>
+
+    <!-- Pepe Elemental Power Selection Overlay -->
+    <div id="pepe-element-screen" class="screen-overlay">
+      <div class="pepe-el-header">
+        <img class="pepe-el-avatar" src="assets/portraits/pepe.png" alt="Pepe">
+        <div class="mission-badge">Boarding Companion • Elemental Power</div>
+        <h2 class="pepe-el-title">CHOOSE PEPE'S ELEMENT</h2>
+        <p class="pepe-el-sub">Pick Pepe's elemental power for this boarding mission. His aura and autonomous attacks adapt to your choice!</p>
+      </div>
+
+      <div class="pepe-el-grid">
+        <div id="card-pepe-fire" class="el-card fire">
+          <img class="el-art-img" src="assets/portraits/pepe_fire.png" alt="Pepe Fire Form">
+          <h3 class="el-name">FIRE</h3>
+          <p class="el-desc">Flame Dash &amp; Fireball Bursts. Ignites into blazing fire to burn through Helios robot armor.</p>
+          <button id="btn-pepe-fire" class="el-pick-btn" type="button">SELECT FIRE [1]</button>
+        </div>
+
+        <div id="card-pepe-water" class="el-card water">
+          <img class="el-art-img" src="assets/portraits/pepe_water.png" alt="Pepe Water Form">
+          <h3 class="el-name">WATER</h3>
+          <p class="el-desc">Hydro Surge &amp; Slowing Jets. Unleashes pressurized water blasts that chill guards to half speed.</p>
+          <button id="btn-pepe-water" class="el-pick-btn" type="button">SELECT WATER [2]</button>
+        </div>
+
+        <div id="card-pepe-air" class="el-card air">
+          <img class="el-art-img" src="assets/portraits/pepe_air.png" alt="Pepe Air Form">
+          <h3 class="el-name">AIR</h3>
+          <p class="el-desc">Gale Vortex &amp; Wind Slash. Strikes with high-speed cyclones that stun nearby Helios soldiers.</p>
+          <button id="btn-pepe-air" class="el-pick-btn" type="button">SELECT AIR [3]</button>
+        </div>
+
+        <div id="card-pepe-earth" class="el-card earth">
+          <img class="el-art-img" src="assets/portraits/pepe_earth.png" alt="Pepe Earth Form">
+          <h3 class="el-name">EARTH</h3>
+          <p class="el-desc">Seismic Slam &amp; Rock Shards. Shatters the deck beneath enemy soldiers for heavy impact damage.</p>
+          <button id="btn-pepe-earth" class="el-pick-btn" type="button">SELECT EARTH [4]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Training 2 Victory Screen (Unlocks Mission 1!) -->
+    <div id="boarding-victory-screen" class="screen-overlay">
+      <div class="debrief-card">
+        <div class="mission-badge">Training Complete • Mission 1 Unlocked</div>
+        <h2 class="debrief-title">Training 2 Complete!</h2>
+        <p class="debrief-sub">All 3 Foxtrot 1 upgrade parts recovered! Mission 1 against Helios Ship One is now unlocked.</p>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div class="stat-num gold">3/3</div>
+            <div class="stat-name">Ship Parts</div>
+          </div>
+          <div class="stat-box">
+            <div id="bstat-guards" class="stat-num magenta">0/6</div>
+            <div class="stat-name">Guards Defeated</div>
+          </div>
+          <div class="stat-box">
+            <div id="bstat-keronoids" class="stat-num cyan">0</div>
+            <div class="stat-name">Keronoids</div>
+          </div>
+          <div class="stat-box">
+            <div id="bstat-time" class="stat-num">0:00</div>
+            <div class="stat-name">Mission Time</div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-start-mission1" class="cta-btn" type="button">START MISSION 1</button>
+          <button id="btn-replay-boarding" class="secondary-btn" type="button">REPLAY TRAINING 2</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Training 2 / Mission 1 Boarding Defeat Screen -->
+    <div id="boarding-defeat-screen" class="screen-overlay">
+      <div class="debrief-card">
+        <div class="mission-badge">Boarding Aborted</div>
+        <h2 class="debrief-title defeat">Pilot Down!</h2>
+        <p class="debrief-sub">Use Command [⌘] to shield against Helios guard bolts and let Pepe flank them with fire.</p>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div id="bgo-parts" class="stat-num gold">0/3</div>
+            <div class="stat-name">Parts Found</div>
+          </div>
+          <div class="stat-box">
+            <div id="bgo-keronoids" class="stat-num cyan">0</div>
+            <div class="stat-name">Keronoids</div>
+          </div>
+        </div>
+        <button id="btn-retry-boarding" class="cta-btn" type="button">RETRY BOARDING</button>
+      </div>
+    </div>
+
+    <!-- Mission 1 Escape Timeout Screen -->
+    <div id="escape-timeout-screen" class="screen-overlay">
+      <div class="debrief-card">
+        <div class="mission-badge">Core Detonation</div>
+        <h2 class="debrief-title defeat">Time's Up!</h2>
+        <p class="debrief-sub">Helios Ship One detonated before you reached Foxtrot 1. Follow the glowing floor arrows and sprint for the airlock!</p>
+        <button id="btn-retry-escape" class="cta-btn" type="button">RETRY ESCAPE</button>
+      </div>
+    </div>
+
+    <!-- Mission 1 Complete Victory Screen -->
+    <div id="mission1-victory-screen" class="screen-overlay">
+      <div class="debrief-card">
+        <div class="mission-badge">Helios Ship One Destroyed</div>
+        <h2 class="debrief-title">MISSION 1 COMPLETE</h2>
+        <p class="debrief-sub">Foxtrot 1 escaped the blast! Helios Ship One is gone and Star Command has the stolen parts.</p>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div id="m1stat-parts" class="stat-num gold">5/5</div>
+            <div class="stat-name">Ship Parts Earned</div>
+          </div>
+          <div class="stat-box">
+            <div id="m1stat-keronoids" class="stat-num cyan">0</div>
+            <div class="stat-name">Keronoids Earned</div>
+          </div>
+          <div class="stat-box">
+            <div id="m1stat-score" class="stat-num magenta">0</div>
+            <div class="stat-name">Mission Score</div>
+          </div>
+          <div class="stat-box">
+            <div id="m1stat-time" class="stat-num">0:00</div>
+            <div class="stat-name">Mission Time</div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-replay-mission1" class="cta-btn" type="button">REPLAY MISSION 1</button>
+          <button id="btn-full-restart" class="secondary-btn" type="button">TRAINING 1</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Post-Mission 1 Salvage, Hangar Upgrade Planner & Magneto Market Overlay -->
+    <div id="market-overlay" role="dialog" aria-label="Star Command Hangar and Magneto Market">
+      <div class="market-stage">
+        <img id="market-stage-img" class="market-bg-img" src="assets/market/08_Hangar.jpg" alt="Star Command Hangar">
+        <div id="market-stage-dim" data-dim="none"></div>
+
+        <!-- Persistent Corner Goal Checklist (live on all market screens) -->
+        <div id="market-corner-goal" class="sci-panel">
+          <div class="corner-head">
+            <span id="corner-goal-name">GOAL: TWIN CANNONS</span>
+            <span id="corner-kodaks-val">110 Kodaks</span>
+          </div>
+          <div id="corner-goal-list"></div>
+        </div>
+
+        <!-- 1. MISSION COMPLETE (over 08 Hangar, dimmed) -->
+        <div id="mkt-layer-mission-complete" class="market-layer">
+          <div class="mc-card sci-panel">
+            <div class="mc-kicker">Helios Ship One Destroyed • Salvage Manifest</div>
+            <h2 class="mc-title">MISSION 1 COMPLETE</h2>
+            <div id="mc-kodaks-text" class="mc-kodaks">Kodaks earned: 110</div>
+            <p class="mc-sub">Parts salvaged from the Helios warship:</p>
+            <div id="mc-parts-list" class="mc-parts-grid"></div>
+            <button id="btn-mc-continue-hangar" class="gold-btn" type="button" style="margin-top:6px;">
+              CONTINUE TO HANGAR
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. UPGRADE PLANNER (over 08 Hangar, blue-green arm hologram) -->
+        <div id="mkt-layer-hangar" class="market-layer">
+          <div class="hangar-holo-shell holo-panel">
+            <div class="hangar-top">
+              <div>
+                <div class="hangar-badge">Robotic Arm Hologram • Star Command Hangar</div>
+                <h2 class="hangar-heading">UPGRADE PLANNER — FOXTROT 1</h2>
+              </div>
+              <div id="hangar-kodaks-val" class="hangar-kodaks-pill">110 Kodaks</div>
+            </div>
+
+            <div class="hangar-main-grid">
+              <!-- Left: Slowly rotating Foxtrot 1 + current parts -->
+              <div class="hangar-left-col">
+                <div class="ship-holo-box">
+                  <canvas id="hangar-ship-canvas" width="320" height="200" aria-label="Rotating Foxtrot 1 Hologram"></canvas>
+                </div>
+                <div class="ship-specs-row">
+                  <div class="ship-spec-box">
+                    <div class="ship-spec-k">Engine</div>
+                    <div id="hangar-part-engine" class="ship-spec-v">Standard</div>
+                  </div>
+                  <div class="ship-spec-box">
+                    <div class="ship-spec-k">Cannons</div>
+                    <div id="hangar-part-cannons" class="ship-spec-v">Single</div>
+                  </div>
+                  <div class="ship-spec-box">
+                    <div class="ship-spec-k">Shield</div>
+                    <div id="hangar-part-shield" class="ship-spec-v">Standard</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right: Salvaged parts + 3 upgrade goals + live checklist -->
+              <div class="hangar-right-col">
+                <div class="section-kicker">Salvaged Parts Cargo</div>
+                <div id="hangar-inv-list" class="hangar-inv-grid"></div>
+
+                <div class="section-kicker" style="margin-top:2px;">Choose Upgrade Goal</div>
+                <div id="hangar-goal-tabs" class="goal-tabs"></div>
+
+                <div class="checklist-box">
+                  <div id="hangar-goal-desc" class="goal-desc-line"></div>
+                  <div id="hangar-checklist"></div>
+                  <div id="hangar-hint" class="hangar-hint-bar"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="hangar-footer">
+              <button id="btn-hangar-go-market" class="teal-btn" type="button">GO TO MARKET</button>
+              <button id="btn-hangar-install" class="gold-btn" type="button" disabled>INSTALL</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. ARRIVING AT THE MARKET (10 Magneto Market - arrival) -->
+        <div id="mkt-layer-arrival" class="market-layer">
+          <div class="arrival-banner sci-panel">
+            <h1 class="arrival-title">MAGNETO MARKET</h1>
+            <div class="arrival-sub">Planet Magneto - forge world</div>
+            <div class="arrival-prompt">Click or press Space to continue</div>
+          </div>
+        </div>
+
+        <!-- 4. MARKET MAP (11 Magneto Market - map) -->
+        <div id="mkt-layer-map" class="market-layer">
+          <!-- Quartermaster: blue-lit stall on the left -->
+          <button id="hotspot-quartermaster" class="mkt-hotspot" type="button" style="left: 11.5%; top: 53%; width: 15.5%; height: 22%;" aria-label="Quartermaster Stall">
+            <span class="mkt-hotspot-label">Quartermaster</span>
+            <span class="mkt-hover-card">Fair price for any part. Bonus for Helios tech.</span>
+          </button>
+
+          <!-- Space Pirate: lantern pagoda in the middle -->
+          <button id="hotspot-space_pirate" class="mkt-hotspot" type="button" style="left: 26.5%; top: 39.5%; width: 17.5%; height: 24%;" aria-label="Space Pirate Stall">
+            <span class="mkt-hotspot-label">Space Pirate</span>
+            <span class="mkt-hover-card">Pays the most for weapons parts.</span>
+          </button>
+
+          <!-- Junker: scrap mountain on the right -->
+          <button id="hotspot-junker" class="mkt-hotspot" type="button" style="left: 61.5%; top: 21%; width: 22.5%; height: 32%;" aria-label="Junker Stall">
+            <span class="mkt-hotspot-label">Junker</span>
+            <span class="mkt-hover-card">Buys scrap and broken parts. Sells cheap random parts.</span>
+          </button>
+
+          <!-- Forgemaster: forge at bottom right -->
+          <button id="hotspot-forgemaster" class="mkt-hotspot" type="button" style="left: 70.5%; top: 55.5%; width: 26.5%; height: 35%;" aria-label="Forgemaster Stall">
+            <span class="mkt-hotspot-label">Forgemaster</span>
+            <span class="mkt-hover-card">Pays well for power cells and metal. Sells engine parts.</span>
+          </button>
+
+          <div class="map-bottom-bar">
+            <button id="btn-map-sell" class="gold-btn" type="button">SELL</button>
+            <button id="btn-map-hangar" class="teal-btn" type="button">HANGAR</button>
+          </div>
+        </div>
+
+        <!-- 5. SELLING (Rohan's design: Voice Broker + Find Buyers + Kodaks Transfer) -->
+        <div id="mkt-layer-selling" class="market-layer">
+          <div class="sell-card sci-panel">
+            <div class="hangar-top" style="padding-bottom:6px;">
+              <div>
+                <div class="hangar-badge">Magneto Market • Trade Broker</div>
+                <h2 class="hangar-heading" style="font-size:clamp(16px,2vw,24px);">SELL SALVAGED PARTS</h2>
+              </div>
+              <div id="sell-kodaks-val" class="hangar-kodaks-pill" style="font-size:15px;">110 Kodaks</div>
+            </div>
+
+            <div class="broker-voice-bar">
+              <div class="sound-wave" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div class="broker-line">"What are you looking to sell?"</div>
+              <button id="btn-sell-replay-voice" class="teal-btn" type="button" style="min-height:34px;padding:4px 12px;font-size:11px;">REPLAY VOICE</button>
+            </div>
+
+            <div class="sell-input-row">
+              <input id="sell-part-input" type="text" placeholder="Type a part name (e.g. Scrap Metal, Cannon)..." autocomplete="off">
+              <button id="btn-find-buyers" class="gold-btn sm-btn" type="button">FIND BUYERS</button>
+            </div>
+
+            <div class="section-kicker">Your Parts (click to select)</div>
+            <div id="sell-part-buttons" class="sell-parts-row"></div>
+            <div id="sell-feedback" class="mkt-muted"></div>
+
+            <!-- Buyers list sorted best offer first -->
+            <div id="sell-buyers-wrap">
+              <div class="section-kicker">Buyers</div>
+              <div id="sell-buyers-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+            </div>
+
+            <!-- KODAKS TRANSFERRED animation modal -->
+            <div id="sell-transfer-modal">
+              <div class="transfer-title">KODAKS TRANSFERRED</div>
+              <div class="transfer-stage">
+                <img id="sell-transfer-portrait" class="buyer-portrait" src="assets/portraits/trader_junker.png" alt="Trader">
+                <div id="sell-transfer-coins" class="transfer-coins-track"></div>
+                <div class="hangar-kodaks-pill" style="font-size:13px;padding:4px 12px;">YOUR ACCOUNT</div>
+              </div>
+              <div id="sell-transfer-delta" class="transfer-delta">+40 Kodaks</div>
+              <div id="sell-transfer-balances" class="transfer-balances">110 Kodaks → 150 Kodaks</div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
+                <button id="btn-sell-else" class="teal-btn" type="button">SELL SOMETHING ELSE</button>
+                <button id="btn-sell-go-hangar" class="gold-btn" type="button">GO TO HANGAR</button>
+              </div>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;gap:8px;margin-top:2px;">
+              <button id="btn-sell-back-map" class="teal-btn" type="button">BACK TO MARKET</button>
+              <button class="teal-btn" type="button" onclick="document.getElementById('btn-sell-go-hangar').click()">GO TO HANGAR</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. TRADER STALLS (12, 13, 14, 15 full-frame + right two-column TRADE panel + speech line) -->
+        <div id="mkt-layer-trader" class="market-layer">
+          <div class="trader-trade-panel sci-panel">
+            <div class="trader-head">
+              <div id="trader-stall-name" class="trader-name-title">STAR COMMAND QUARTERMASTER</div>
+              <div id="trader-kodaks-val" class="hangar-kodaks-pill" style="font-size:14px;padding:3px 12px;">110 Kodaks</div>
+            </div>
+            <div id="trader-stall-toast" class="mkt-muted" style="color:#ffe896;min-height:16px;"></div>
+            <div class="trader-cols">
+              <div class="trader-col">
+                <div class="trader-col-head">YOUR ITEMS — OFFER</div>
+                <div id="trader-your-items" class="trader-col-scroll"></div>
+              </div>
+              <div class="trader-col">
+                <div class="trader-col-head">FOR SALE — PRICE</div>
+                <div id="trader-for-sale" class="trader-col-scroll"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="trader-bottom-bar">
+            <div id="trader-stall-speech" class="trader-speech-bar sci-panel">"Everything's by the book here, pilot."</div>
+            <button id="btn-trader-back-market" class="teal-btn" type="button">BACK TO MARKET</button>
+            <button id="btn-trader-hangar" class="gold-btn" type="button">HANGAR</button>
+          </div>
+        </div>
+
+        <!-- 7A. INSTALLING UPGRADE (09 Installing twin cannons + progress bar) -->
+        <div id="mkt-layer-installing" class="market-layer">
+          <div class="install-progress-panel sci-panel">
+            <div class="install-head-row">
+              <div id="install-bar-label">INSTALLING TWIN CANNONS...</div>
+              <div id="install-bar-pct">0%</div>
+            </div>
+            <div class="install-track">
+              <div id="install-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 7B. UPGRADE INSTALLED (upgraded Foxtrot 1 + before/after stat bars) -->
+        <div id="mkt-layer-installed" class="market-layer">
+          <div class="installed-card holo-panel">
+            <div class="hangar-top">
+              <div>
+                <div class="hangar-badge">Foxtrot 1 Systems Upgraded</div>
+                <h2 class="hangar-heading" style="color:var(--gold);">UPGRADE INSTALLED — <span id="installed-upgrade-name">TWIN CANNONS</span></h2>
+              </div>
+            </div>
+            <div class="installed-grid">
+              <div class="ship-holo-box">
+                <canvas id="installed-ship-canvas" width="320" height="200" aria-label="Upgraded Foxtrot 1"></canvas>
+              </div>
+              <div>
+                <div id="installed-stats-list"></div>
+                <div class="hangar-hint-bar" style="margin-top:8px;">Takes effect in the next mission.</div>
+              </div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button id="btn-installed-continue" class="gold-btn" type="button">CONTINUE</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- MISSION 2 BRIEFING (after Upgrade Installed -> CONTINUE) -->
+        <div id="mkt-layer-mission2" class="market-layer">
+          <div class="mc-card sci-panel">
+            <div class="mc-kicker">Star Command • Next Deployment</div>
+            <h2 class="mc-title">MISSION 2 BRIEFING</h2>
+            <p class="mc-sub">
+              Commander: "Foxtrot 1's new upgrade is locked in and battle-ready. Helios Ship Two has moved into position along the outer ring. Mission 2 is coming soon — until then, you can return to the Hangar for more upgrades or replay Mission 1!"
+            </p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px;">
+              <button id="btn-m2-hangar" class="teal-btn" type="button">RETURN TO HANGAR</button>
+              <button id="btn-m2-replay-m1" class="gold-btn" type="button">REPLAY MISSION 1</button>
+              <button id="btn-m2-title" class="teal-btn" type="button">TITLE SCREEN</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Custom GLB Fallback Notice (shown only if a remote model link fails to load) -->
+    <div id="model-fallback-notice" role="status" aria-live="polite">
+      <div class="model-notice-head">
+        <span class="model-notice-title">Using Fallback 3D Model(s)</span>
+        <button id="model-notice-close" class="model-notice-close" type="button" aria-label="Dismiss notice">×</button>
+      </div>
+      <ul id="model-notice-list" class="model-notice-list"></ul>
+    </div>
+  </div>
+
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>
