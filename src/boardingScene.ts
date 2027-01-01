@@ -1683,6 +1683,12 @@ export class BoardingScene {
         if (ch === 'R' || ch === 'Q') {
           const grp = new THREE.Group();
           const model = cloneModelAsset(this.models.heliosGuard);
+          // Each guard gets its own materials so one guard's death fade doesn't turn them all invisible
+          model.traverse((o: any) => {
+            if (o.isMesh || o.isSkinnedMesh) {
+              o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone();
+            }
+          });
           let leftLeg: THREE.Object3D | null = null;
           let leftShin: THREE.Object3D | null = null;
           let rightLeg: THREE.Object3D | null = null;

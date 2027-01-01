@@ -5088,6 +5088,11 @@ var BoardingScene = class {
         if (ch === "R" || ch === "Q") {
           const grp = new THREE5.Group();
           const model = cloneModelAsset(this.models.heliosGuard);
+          model.traverse((o) => {
+            if (o.isMesh || o.isSkinnedMesh) {
+              o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone();
+            }
+          });
           let leftLeg = null;
           let leftShin = null;
           let rightLeg = null;
