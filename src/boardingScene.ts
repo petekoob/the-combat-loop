@@ -1581,18 +1581,18 @@ export class BoardingScene {
     const fwdZ = -Math.cos(this.camYaw);
     const rightX = Math.cos(this.camYaw);
     const rightZ = -Math.sin(this.camYaw);
-    const backDist = 1.24;
-    const rightOff = 0.56;
-    const shoulderY = 1.44;
+    const backDist = 1.85;
+    const rightOff = 0.95;
+    const shoulderY = 1.78;
     world.camera.position.set(
       this.playerPos.x - fwdX * backDist + rightX * rightOff,
       shoulderY,
       this.playerPos.z - fwdZ * backDist + rightZ * rightOff
     );
     world.camera.lookAt(
-      this.playerPos.x + fwdX * 14 + rightX * 0.48,
-      1.42,
-      this.playerPos.z + fwdZ * 14 + rightZ * 0.48
+      this.playerPos.x + fwdX * 14 + rightX * 0.8,
+      1.76,
+      this.playerPos.z + fwdZ * 14 + rightZ * 0.8
     );
   }
 
@@ -3356,9 +3356,9 @@ export class BoardingScene {
 
     // Over-the-shoulder offsets matching ref 16: ~1.18m behind, shoulder height (1.46m), level with horizon,
     // offset right (0.50m) so pilot fills the left third from waist up and hallway stretches down the center
-    const backDist = THREE.MathUtils.lerp(1.18, 0.92, this.camAimBlend);
-    const rightOff = THREE.MathUtils.lerp(0.50, 0.42, this.camAimBlend);
-    const shoulderY = THREE.MathUtils.lerp(1.46, 1.44, this.camAimBlend);
+    const backDist = THREE.MathUtils.lerp(1.85, 1.45, this.camAimBlend);
+    const rightOff = THREE.MathUtils.lerp(0.95, 0.85, this.camAimBlend);
+    const shoulderY = THREE.MathUtils.lerp(1.78, 1.74, this.camAimBlend);
 
     const swayRight = Math.sin(this.camRunBobPhase) * 0.032 * runFactor;
     const bobUp = Math.abs(Math.cos(this.camRunBobPhase)) * 0.028 * runFactor;
