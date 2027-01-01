@@ -1542,8 +1542,12 @@ export class BoardingScene {
     }
     if (handBone) {
       const blaster = this.createPilotBlasterMesh();
-      blaster.scale.setScalar(1.0);
-      blaster.position.set(0, 0.06, 0.04);
+      pilotModel.updateMatrixWorld(true);
+      const _ws = new THREE.Vector3();
+      (handBone as THREE.Object3D).getWorldScale(_ws);
+      const _k = 1 / Math.max(1e-4, _ws.x);
+      blaster.scale.setScalar(_k);
+      blaster.position.set(0, 0.06 * _k, 0.04 * _k);
       (handBone as THREE.Object3D).add(blaster);
     }
   }

@@ -787,10 +787,10 @@ export class CombatLoopGame {
     // Attach 4 glowing gun turrets if the v2 mothership GLB does not define Turret_0..3 subnodes
     if (this.bossTurrets.length === 0) {
       const turretOffsets: Array<[number, number, number]> = [
-        [-11.5, 2.8, 6.5],
-        [11.5, 2.8, 6.5],
-        [-13.5, -1.6, -5.5],
-        [13.5, -1.6, -5.5],
+        [-1.8, 9.0, 3.5],
+        [1.8, 9.0, 3.5],
+        [-2.0, 8.6, 11.2],
+        [2.0, 8.6, 11.2],
       ];
       const baseGeo = new THREE.CylinderGeometry(1.1, 1.45, 1.1, 8);
       const barrelGeo = new THREE.CylinderGeometry(0.24, 0.3, 2.6, 6);
@@ -831,7 +831,7 @@ export class CombatLoopGame {
     if (!this.dockingBayObj) {
       const bay = new THREE.Group();
       bay.name = 'DockingBay';
-      bay.position.set(0, -2.4, 15.5);
+      bay.position.set(0, 4.0, -4.5);
       this.bossModel.add(bay);
       this.dockingBayObj = bay;
     }

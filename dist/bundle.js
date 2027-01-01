@@ -4948,8 +4948,12 @@ var BoardingScene = class {
     }
     if (handBone) {
       const blaster = this.createPilotBlasterMesh();
-      blaster.scale.setScalar(1);
-      blaster.position.set(0, 0.06, 0.04);
+      pilotModel.updateMatrixWorld(true);
+      const _ws = new THREE5.Vector3();
+      handBone.getWorldScale(_ws);
+      const _k = 1 / Math.max(1e-4, _ws.x);
+      blaster.scale.setScalar(_k);
+      blaster.position.set(0, 0.06 * _k, 0.04 * _k);
       handBone.add(blaster);
     }
   }
@@ -8940,10 +8944,10 @@ var CombatLoopGame = class {
     this.bossTurrets.sort((a, b) => a.id - b.id);
     if (this.bossTurrets.length === 0) {
       const turretOffsets = [
-        [-11.5, 2.8, 6.5],
-        [11.5, 2.8, 6.5],
-        [-13.5, -1.6, -5.5],
-        [13.5, -1.6, -5.5]
+        [-1.8, 9.0, 3.5],
+        [1.8, 9.0, 3.5],
+        [-2.0, 8.6, 11.2],
+        [2.0, 8.6, 11.2]
       ];
       const baseGeo = new THREE6.CylinderGeometry(1.1, 1.45, 1.1, 8);
       const barrelGeo = new THREE6.CylinderGeometry(0.24, 0.3, 2.6, 6);
@@ -8983,7 +8987,7 @@ var CombatLoopGame = class {
     if (!this.dockingBayObj) {
       const bay = new THREE6.Group();
       bay.name = "DockingBay";
-      bay.position.set(0, -2.4, 15.5);
+      bay.position.set(0, 4.0, -4.5);
       this.bossModel.add(bay);
       this.dockingBayObj = bay;
     }
