@@ -649,7 +649,7 @@ export class CombatLoopGame {
     }
 
     if (!heliosGuard.isCustom) {
-      applyRealisticSpaceStyle(heliosGuard.scene, { preset: 'helios' });
+      /* custom rigged robot keeps its own textures: the ship bump-map style breaks skinned meshes on some GPUs */
     }
 
     // 5. Build Mission Control (navy flight suits) & Boarding (black boarding armor) 3D worlds

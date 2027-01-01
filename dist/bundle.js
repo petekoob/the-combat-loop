@@ -8835,7 +8835,7 @@ var CombatLoopGame = class {
       else if (child.name === "PowerCore") powerCore = child;
     }
     if (!heliosGuard.isCustom) {
-      applyRealisticSpaceStyle(heliosGuard.scene, { preset: "helios" });
+      /* custom rigged robot keeps its own textures: the ship bump-map style breaks skinned meshes on some GPUs */
     }
     this.missionControl.build({
       asher,
