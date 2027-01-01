@@ -10228,8 +10228,8 @@ var CombatLoopGame = class {
       p.mesh.visible = false;
     }
     this.setupLevelEntities();
-    this.world.camera.position.set(2.65, 2.15, 28 + 7.6);
-    this.camLookCurrent.set(2.4, 1.45, 28 - 24);
+    this.world.camera.position.set(0, 2.5, 28 + 8.6);
+    this.camLookCurrent.set(0, 1.1, 28 - 24);
     this.world.camera.lookAt(this.camLookCurrent);
   }
   setupLevelEntities() {
@@ -10339,16 +10339,16 @@ var CombatLoopGame = class {
       -Math.cos(t * 0.4) * 0.18
     );
     this.tmpCamPos.set(
-      this.playerPos.x + 2.65 + Math.sin(t * 0.25) * 1.4,
-      this.playerPos.y + 2.25,
-      this.playerPos.z + 8
+      this.playerPos.x,
+      this.playerPos.y + 2.5,
+      this.playerPos.z + 8.6
     );
     if (dt === 0) {
       this.world.camera.position.copy(this.tmpCamPos);
     } else {
       this.world.camera.position.lerp(this.tmpCamPos, 1 - Math.exp(-4 * dt));
     }
-    this.world.camera.lookAt(this.playerPos.x + 2.2, this.playerPos.y + 1.5, this.playerPos.z - 22);
+    this.world.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.1, this.playerPos.z - 22);
   }
   updatePlayer(dt) {
     let turnInput = 0;
@@ -10513,9 +10513,9 @@ var CombatLoopGame = class {
     this.tmpForward.set(0, 0, -1).applyQuaternion(this.tmpQuat).normalize();
     this.tmpRight.set(1, 0, 0).applyQuaternion(this.tmpQuat).normalize();
     this.tmpUp.set(0, 1, 0);
-    this.tmpCamPos.copy(this.playerPos).addScaledVector(this.tmpForward, -7.6).addScaledVector(this.tmpUp, 2.15).addScaledVector(this.tmpRight, 2.65);
+    this.tmpCamPos.copy(this.playerPos).addScaledVector(this.tmpForward, -8.6).addScaledVector(this.tmpUp, 2.5).addScaledVector(this.tmpRight, 0);
     this.world.camera.position.lerp(this.tmpCamPos, 1 - Math.exp(-6.5 * dt));
-    this.tmpCamLook.copy(this.playerPos).addScaledVector(this.tmpForward, 24).addScaledVector(this.tmpUp, 1.45).addScaledVector(this.tmpRight, 2.4);
+    this.tmpCamLook.copy(this.playerPos).addScaledVector(this.tmpForward, 24).addScaledVector(this.tmpUp, 1.1).addScaledVector(this.tmpRight, 0);
     this.camLookCurrent.lerp(this.tmpCamLook, 1 - Math.exp(-7.2 * dt));
     if (this.cameraShake > 0) {
       this.cameraShake = Math.max(0, this.cameraShake - dt * 3.8);
