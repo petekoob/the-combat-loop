@@ -429,7 +429,7 @@ export class CombatLoopGame {
         this.saveProgressStep('hangar');
       },
       onReplayMission1: () => this.startMission1(),
-      onContinueToNextMission: () => this.startMission1(),
+      onContinueToNextMission: () => this.showThanksScreen(),
       onReturnToTitle: () => this.completeMission1ToTitle(),
       onStateChanged: () => {
         const sub = this.market.getSubScreen();
@@ -1551,6 +1551,37 @@ export class CombatLoopGame {
     if (cb) cb();
   }
 
+  showThanksScreen(): void {
+    const el = document.getElementById("thanks-screen");
+    if (!el) {
+      this.completeMission1ToTitle();
+      return;
+    }
+    this.mission1Completed = true;
+    this.mission1Unlocked = true;
+    this.audio.playVictory();
+    this.saveProgressStep("market_complete");
+    el.classList.add("visible");
+    if (!(el as HTMLElement).dataset.wired) {
+      (el as HTMLElement).dataset.wired = "1";
+      const hide = () => el.classList.remove("visible");
+      document.getElementById("btn-thanks-replay")?.addEventListener("click", () => {
+        this.audio.playUiClick();
+        hide();
+        this.startMission1();
+      });
+      document.getElementById("btn-thanks-hangar")?.addEventListener("click", () => {
+        this.audio.playUiClick();
+        hide();
+        this.openHangar(false);
+      });
+      document.getElementById("btn-thanks-title")?.addEventListener("click", () => {
+        this.audio.playUiClick();
+        hide();
+        this.completeMission1ToTitle();
+      });
+    }
+  }
   completeMission1ToTitle(): void {
     this.market.close();
     this.mission1Completed = true;

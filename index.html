@@ -704,6 +704,22 @@
       pointer-events: none;
     }
 
+
+    /* Thank-you screen (end of the first version) */
+    #thanks-screen { position: fixed; inset: 0; z-index: 9000; display: none; align-items: center; justify-content: center;
+      background: #02060c url('assets/cutscene/05_Asher_Ashlyn_and_Pepe.jpg') center / cover no-repeat; }
+    #thanks-screen.visible { display: flex; animation: thanksIn 0.9s ease both; }
+    #thanks-screen::before { content: ''; position: absolute; inset: 0;
+      background: radial-gradient(ellipse at center, rgba(2,6,14,0.55) 0%, rgba(2,6,14,0.88) 70%); }
+    @keyframes thanksIn { from { opacity: 0; } to { opacity: 1; } }
+    .thanks-card { position: relative; text-align: center; max-width: 760px; padding: 24px; color: #e6fbff; }
+    .thanks-card img { width: min(440px, 70vw); filter: drop-shadow(0 8px 30px rgba(0,0,0,0.7)); }
+    .thanks-card h1 { font-family: 'LilitaOne', sans-serif; font-weight: 400; color: #ffd34d; letter-spacing: 0.03em;
+      font-size: clamp(30px, 5vw, 56px); margin: 14px 0 8px; text-shadow: 0 4px 18px rgba(0,0,0,0.8); }
+    .thanks-card p { font-family: 'ChakraPetch', sans-serif; font-size: clamp(15px, 1.8vw, 20px); line-height: 1.5; margin: 0 0 10px; }
+    .thanks-card .soon { font-family: 'ChakraPetch', sans-serif; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase;
+      color: #46dcff; font-size: clamp(14px, 1.6vw, 18px); margin: 18px 0 26px; }
+    .thanks-btns { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
     /* Saved Progress Continue Prompt on Title Screen */
     #title-continue-wrap {
       display: none;
@@ -4247,6 +4263,20 @@
     </div>
 
     <!-- Title Screen (Full-Frame Official Art + Clickable LAUNCH Button) -->
+
+    <div id="thanks-screen" aria-live="polite">
+      <div class="thanks-card">
+        <img src="assets/cutscene/The_Combat_Loop_Logo.png" alt="The Combat Loop">
+        <h1>Thank you for playing!</h1>
+        <p>You just finished the first version of The Combat Loop. Helios has been pushed back, for now.</p>
+        <div class="soon">More missions coming soon</div>
+        <div class="thanks-btns">
+          <button id="btn-thanks-replay" class="gold-btn" type="button">REPLAY MISSION 1</button>
+          <button id="btn-thanks-hangar" class="teal-btn" type="button">HANGAR &amp; MARKET</button>
+          <button id="btn-thanks-title" class="teal-btn" type="button">TITLE SCREEN</button>
+        </div>
+      </div>
+    </div>
     <div id="title-screen" class="screen-overlay visible">
       <div class="title-stage">
         <div class="title-art-wrap">
@@ -4263,10 +4293,10 @@
             <button id="btn-title-continue" class="continue-save-btn" type="button">CONTINUE</button>
           </div>
           <div id="title-post-m1">
-            <div class="m2-soon-label">Mission 2 Ready</div>
+            <div class="m2-soon-label">More missions coming soon</div>
             <div class="mkt-btn-group">
               <button id="btn-title-open-hangar" class="replay-m1-btn" type="button">Hangar &amp; Magneto Market</button>
-              <button id="btn-title-replay-m1" class="replay-m1-btn" type="button">Next Mission Briefing</button>
+              <button id="btn-title-replay-m1" class="replay-m1-btn" type="button">Replay Mission 1</button>
             </div>
           </div>
         </div>

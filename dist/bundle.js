@@ -8652,7 +8652,7 @@ var CombatLoopGame = class {
         this.saveProgressStep("hangar");
       },
       onReplayMission1: () => this.startMission1(),
-      onContinueToNextMission: () => this.startMission1(),
+      onContinueToNextMission: () => this.showThanksScreen(),
       onReturnToTitle: () => this.completeMission1ToTitle(),
       onStateChanged: () => {
         const sub = this.market.getSubScreen();
@@ -9628,6 +9628,37 @@ var CombatLoopGame = class {
     const cb = this.pendingPepeSelectCallback;
     this.pendingPepeSelectCallback = null;
     if (cb) cb();
+  }
+  showThanksScreen() {
+    const el = document.getElementById("thanks-screen");
+    if (!el) {
+      this.completeMission1ToTitle();
+      return;
+    }
+    this.mission1Completed = true;
+    this.mission1Unlocked = true;
+    this.audio.playVictory();
+    this.saveProgressStep("market_complete");
+    el.classList.add("visible");
+    if (!el.dataset.wired) {
+      el.dataset.wired = "1";
+      const hide = () => el.classList.remove("visible");
+      document.getElementById("btn-thanks-replay")?.addEventListener("click", () => {
+        this.audio.playUiClick();
+        hide();
+        this.startMission1();
+      });
+      document.getElementById("btn-thanks-hangar")?.addEventListener("click", () => {
+        this.audio.playUiClick();
+        hide();
+        this.openHangar(false);
+      });
+      document.getElementById("btn-thanks-title")?.addEventListener("click", () => {
+        this.audio.playUiClick();
+        hide();
+        this.completeMission1ToTitle();
+      });
+    }
   }
   completeMission1ToTitle() {
     this.market.close();
